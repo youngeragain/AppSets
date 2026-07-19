@@ -22,8 +22,11 @@ data class DesignProjectInfo(val name: String, val enable: Boolean = true, val i
                 DesignProjectInfo(":purple_native", enable = false),
                 DesignProjectInfo(":webrtc", enable = false),
                 DesignProjectInfo(":screen_share", enable = true),
-                DesignProjectInfo(":app_multiplatform", enable = true, isLib = true),
+                DesignProjectInfo(":app_multiplatform", enable = false, isLib = true),
                 DesignProjectInfo(":bard", enable = true, isLib = false),
+                DesignProjectInfo(":connect:bluetooth", enable = true, isLib = false),
+                DesignProjectInfo(":connect:wlan", enable = true, isLib = false),
+                DesignProjectInfo(":view_system", enable = true, isLib = false),
             )
         }
 
@@ -53,6 +56,9 @@ pluginManagement {
      */
 
     repositories {
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
+        maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
         gradlePluginPortal()
         google()
         mavenCentral()
@@ -94,6 +100,9 @@ dependencyResolutionManagement {
 
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        maven { url = uri("https://maven.aliyun.com/repository/google") }
+        maven { url = uri("https://maven.aliyun.com/repository/public") }
+        maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
         google()
         mavenCentral()
         maven {

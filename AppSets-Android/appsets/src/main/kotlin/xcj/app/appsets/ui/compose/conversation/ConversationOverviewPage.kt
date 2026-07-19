@@ -83,6 +83,7 @@ import xcj.app.appsets.usecase.ConversationUseCase
 import xcj.app.appsets.usecase.SessionState
 import xcj.app.appsets.util.compose_state.ComposeStateUpdater
 import xcj.app.compose_share.components.DesignVDivider
+import xcj.app.starter.android.util.PurpleLogger
 
 private const val TAG = "ConversationOverviewPage"
 

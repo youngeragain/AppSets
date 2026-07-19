@@ -1,9 +1,9 @@
 package xcj.app.appsets.im
 
-import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.mutableStateOf
 import com.google.gson.Gson
 import com.google.gson.JsonObject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import xcj.app.appsets.account.LocalAccountManager
 import xcj.app.appsets.im.message.IMMessage
 import xcj.app.appsets.settings.ModuleConfig
@@ -17,7 +17,11 @@ object BrokerTest {
 
     private val broker = RabbitMQBroker()
 
-    val imOnLineState: MutableState<IMOnlineState> = mutableStateOf(IMOnlineState.Offline)
+    val imStateFlow: StateFlow<ImState> = MutableStateFlow(ImState.Offline())
+
+    fun pushImState(imState: ImState) {
+        (imStateFlow as MutableStateFlow).value = imState
+    }
 
     @OptIn(ExperimentalEncodingApi::class)
     suspend fun start() {

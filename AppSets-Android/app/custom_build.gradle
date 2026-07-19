@@ -15,7 +15,7 @@ def getLocalProperty(key) {
     return null
 }
 
-android.applicationVariants.configureEach { variant ->
+/*android.applicationVariants.configureEach { variant ->
     // Do something
     variant.outputs.each { output ->
         def newOutputFileName = "appsets3-dev-latest.apk"
@@ -23,7 +23,7 @@ android.applicationVariants.configureEach { variant ->
         apkOutPutFileName = "appsets3-dev-${variant.versionCode}-${variant.versionName}.apk"
         apkOutPutFilePath = output.outputFile.getPath()
     }
-}
+}*/
 
 gradle.projectsEvaluated {
     project.gradle.taskGraph.whenReady {

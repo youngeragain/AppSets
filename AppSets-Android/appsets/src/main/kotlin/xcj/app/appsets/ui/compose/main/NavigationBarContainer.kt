@@ -2,13 +2,20 @@ package xcj.app.appsets.ui.compose.main
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.navOptions
@@ -64,80 +71,91 @@ fun NavigationBarContainer(
     }
     val isBarVisible by navigationUseCase.barVisible
     val tabItems by navigationUseCase.barTabItems
-    NavigationBar(
-        modifier = modifier,
-        visible = isBarVisible,
-        enable = isBarEnable,
-        inSearchMode = inSearchMode,
-        tabItems = tabItems,
-        onTabClick = { tab, tabAction ->
-            coroutineScope.launch {
-                handleTabClick(
-                    context,
-                    tab,
-                    tabAction,
-                    navController,
-                    screenUseCase,
-                    conversationUseCase
-                )
-            }
-        },
-        onSearchBarClick = {
-            navController.navigate(PageRouteNames.SearchPage)
-        },
-        onBackClick = {
-            navController.navigateUp()
-        },
-        onInputContent = {
-            searchUseCase.updateKeywords(it)
-        },
-        onBioClick = { bio ->
-            val loginUserBio = LocalAccountManager.userInfo
-            if (bio != null && bio != loginUserBio) {
-                conversationUseCase.updateCurrentSessionByBio(bio)
-                navController.navigate(PageRouteNames.ConversationDetailsPage) {
-                    popUpTo(PageRouteNames.ConversationDetailsPage) {
-                        inclusive = true
-                    }
+    val overrideModifier = if (navigationUseCase.navigationBarStyle.isFloating) {
+        modifier
+            .padding(12.dp)
+            .clip(CircleShape)
+            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+    } else {
+        modifier
+    }
+    Box(modifier = overrideModifier) {
+        NavigationBar(
+            modifier = modifier,
+            visible = isBarVisible,
+            enable = isBarEnable,
+            inSearchMode = inSearchMode,
+            tabItems = tabItems,
+            onTabClick = { tab, tabAction ->
+                coroutineScope.launch {
+                    handleTabClick(
+                        context,
+                        tab,
+                        tabAction,
+                        navController,
+                        screenUseCase,
+                        conversationUseCase
+                    )
                 }
-                return@NavigationBar
-            }
-            val bottomSheetState = visibilityComposeStateProvider.bottomSheetState()
-            bottomSheetState.show(null) {
-                val generatedQRCodeInfo by qrCodeUseCase.generatedQRCodeInfo
-                LiteSettingsSheetContent(
-                    qrCodeInfo = generatedQRCodeInfo,
-                    onBioClick = {
-                        val bio = LocalAccountManager.userInfo
-                        coroutineScope.launch {
-                            onBioClick(context, navController, bio)
-                        }
-                    },
-                    onSettingsClick = {
-                        navController.navigate(PageRouteNames.SettingsPage)
-                    },
-                    onSettingsLoginClick = {
-                        coroutineScope.launch {
-                            systemUseCase.loginToggle(context, navController)
-                        }
-                    },
-                    onGenQRCodeClick = {
-                        coroutineScope.launch {
-                            qrCodeUseCase.requestGenerateQRCode(null)
-                        }
-                    },
-                    onToScanQRCodeClick = {
-                        navigateToCameraActivity(context, navController)
-                    },
-                    onQRCodeConfirmClick = {
-                        coroutineScope.launch {
-                            qrCodeUseCase.doConfirm()
+            },
+            onSearchBarClick = {
+                navController.navigate(PageRouteNames.SearchPage)
+            },
+            onBackClick = {
+                navController.navigateUp()
+            },
+            onInputContent = {
+                searchUseCase.updateKeywords(it)
+            },
+            onBioClick = { bio ->
+                val loginUserBio = LocalAccountManager.userInfo
+                if (bio != null && bio != loginUserBio) {
+                    conversationUseCase.updateCurrentSessionByBio(bio)
+                    navController.navigate(PageRouteNames.ConversationDetailsPage) {
+                        popUpTo(PageRouteNames.ConversationDetailsPage) {
+                            inclusive = true
                         }
                     }
-                )
+                    return@NavigationBar
+                }
+                val bottomSheetState = visibilityComposeStateProvider.bottomSheetState()
+                bottomSheetState.show(null) {
+                    val generatedQRCodeInfo by qrCodeUseCase.generatedQRCodeInfo
+                    LiteSettingsSheetContent(
+                        qrCodeInfo = generatedQRCodeInfo,
+                        onBioClick = {
+                            val bio = LocalAccountManager.userInfo
+                            coroutineScope.launch {
+                                onBioClick(context, navController, bio)
+                            }
+                        },
+                        onSettingsClick = {
+                            navController.navigate(PageRouteNames.SettingsPage)
+                        },
+                        onSettingsLoginClick = {
+                            coroutineScope.launch {
+                                systemUseCase.loginToggle(context, navController)
+                            }
+                        },
+                        onGenQRCodeClick = {
+                            coroutineScope.launch {
+                                qrCodeUseCase.requestGenerateQRCode(null)
+                            }
+                        },
+                        onToScanQRCodeClick = {
+                            navigateToCameraActivity(context, navController)
+                        },
+                        onQRCodeConfirmClick = {
+                            coroutineScope.launch {
+                                qrCodeUseCase.doConfirm()
+                            }
+                        }
+                    )
+                }
             }
-        }
-    )
+        )
+    }
+
 }
 
 private suspend fun handleTabClick(

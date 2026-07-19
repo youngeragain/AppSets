@@ -9,6 +9,10 @@ import xcj.app.appsets.ui.model.TabItem
 import xcj.app.compose_share.dynamic.ComposeLifecycleAware
 import xcj.app.starter.android.util.PurpleLogger
 
+data class NavigationBarStyle(
+    var isFloating: Boolean = true
+)
+
 class NavigationUseCase : ComposeLifecycleAware {
 
     companion object {
@@ -16,10 +20,12 @@ class NavigationUseCase : ComposeLifecycleAware {
     }
 
     var lastRoute: String? = null
-    var currentRouteState: MutableState<String?> = mutableStateOf(null)
+    val currentRouteState: MutableState<String?> = mutableStateOf(null)
 
     val barVisible: MutableState<Boolean> = mutableStateOf(true)
     val barTabItems: MutableState<List<TabItem>> = mutableStateOf(emptyList())
+
+    val navigationBarStyle: NavigationBarStyle = NavigationBarStyle()
 
     fun initTabItems() {
         val tabs = mutableListOf<TabItem>()

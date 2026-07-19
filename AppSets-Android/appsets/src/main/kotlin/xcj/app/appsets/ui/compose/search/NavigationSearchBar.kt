@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.sp
 import xcj.app.appsets.account.LocalAccountManager
 import xcj.app.appsets.im.Bio
 import xcj.app.appsets.im.BrokerTest
-import xcj.app.appsets.im.IMOnlineState
+import xcj.app.appsets.im.ImState
 import xcj.app.appsets.ui.compose.LocalUseCaseOfConversation
 import xcj.app.appsets.ui.compose.custom_component.ImageButtonComponent
 import xcj.app.appsets.ui.model.state.AccountStatus
@@ -150,11 +150,11 @@ fun LocalAccountUserAvatar(
     onClick: () -> Unit
 ) {
     val loginState by LocalAccountManager.accountStatus
-    val imOnlineState by BrokerTest.imOnLineState
+    val imOnlineState by BrokerTest.imStateFlow
     val targetBorderColor = remember {
         derivedStateOf {
             if (loginState is AccountStatus.Logged &&
-                imOnlineState is IMOnlineState.Online
+                imOnlineState is ImState.Online
             ) {
                 Color.Green
             } else {

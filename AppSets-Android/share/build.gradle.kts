@@ -57,8 +57,10 @@ dependencies {
     implementation(project(":compose_share"))
     implementation(project(":webserver"))
 
+
     implementation(libs.jmdns)
 
     implementation(libs.coil)
     implementation(libs.coil.compose)
 }
+

@@ -43,4 +43,6 @@ dependencies {
     implementation(project(":compose_share"))
     //implementation(libs.jetty.server)
     api(libs.netty.all)
+
 }
+

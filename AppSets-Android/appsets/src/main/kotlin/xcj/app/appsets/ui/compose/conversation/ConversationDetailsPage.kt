@@ -71,6 +71,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -148,9 +149,12 @@ import xcj.app.appsets.usecase.SessionState
 import xcj.app.appsets.util.compose_state.ComposeStateUpdater
 import xcj.app.appsets.util.compose_state.RuntimeSingleStateUpdater
 import xcj.app.compose_share.components.BackActionTopBar
-import xcj.app.compose_share.components.LocalHazedState
+import xcj.app.compose_share.components.HAZE_KEY_OF_PAGE
+import xcj.app.compose_share.components.LocalHazedStateMap
 import xcj.app.compose_share.components.backActionsBarHeightDp
 import xcj.app.compose_share.modifier.hazeEffectIfAvailable
+import xcj.app.compose_share.modifier.hazeSourceIfAvailable
+import xcj.app.compose_share.modifier.rememberHazeStateIfAvailable
 import xcj.app.starter.android.ktx.asComponentActivityOrNull
 import xcj.app.starter.android.ktx.startWithHttpSchema
 import xcj.app.starter.android.util.PurpleLogger
@@ -289,8 +293,13 @@ fun SessionObjectNormal(
         AppSetsModuleSettings.get()
     }
 
-    DisposableEffect(Unit) {
+    val hazeState = rememberHazeStateIfAvailable()
+    val hazeStateMap = LocalHazedStateMap.current
+    hazeStateMap[HAZE_KEY_OF_PAGE] = hazeState
+
+    DisposableEffect(true) {
         onDispose {
+            hazeStateMap.remove(HAZE_KEY_OF_PAGE)
             conversationUseCase.onComposeDispose("page dispose")
         }
     }
@@ -499,7 +508,9 @@ private fun TopBarComponent(
     onQuickAccessSessionClick: (Session) -> Unit,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
-    val hazeState = LocalHazedState.current
+    val hazeStateMap = LocalHazedStateMap.current
+    val hazeState = hazeStateMap[HAZE_KEY_OF_PAGE]
+
     val overrideQuickAccessSessions by remember(quickAccessSessions) {
         val sessions = buildList {
             add(currentSession)
@@ -591,8 +602,13 @@ private fun ImMessageListComponent(
     onBioClick: (Bio) -> Unit,
     onImMessageContentClick: (IMMessage<*>) -> Unit,
 ) {
+    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_PAGE]
     VerticalOverscrollBox(modifier = modifier) {
         LazyColumn(
+            modifier = Modifier
+                .testTag("ConversationTestTag")
+                .fillMaxSize()
+                .hazeSourceIfAvailable(hazeState),
             reverseLayout = true,
             state = scrollState,
             contentPadding = PaddingValues(
@@ -600,11 +616,7 @@ private fun ImMessageListComponent(
                     .calculateTopPadding() + 150.dp,
                 bottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues()
                     .calculateBottomPadding() + 150.dp
-            ),
-            modifier = Modifier.run {
-                testTag("ConversationTestTag")
-                    .fillMaxSize()
-            }
+            )
         ) {
             itemsIndexed(
                 items = messages, key = { index, imMessage -> imMessage.id }) { _, imMessage ->
@@ -1298,7 +1310,7 @@ fun InputSuggestionsSpace(
     onRemoveAdviseClick: (TextFieldAdviser.Advise) -> Unit,
 ) {
     val hapticFeedback = LocalHapticFeedback.current
-    val hazeState = LocalHazedState.current
+    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_PAGE]
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.End
@@ -1411,7 +1423,7 @@ fun UserInputActionsSpace(
     onJumpToLatestClick: () -> Unit
 ) {
     val context = LocalContext.current
-    val hazeState = LocalHazedState.current
+    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_PAGE]
     val hapticFeedback = LocalHapticFeedback.current
     val systemUseCase = LocalUseCaseOfSystem.current
     val nowSpaceContentUseCase = LocalUseCaseOfNowSpaceContent.current
@@ -1723,7 +1735,7 @@ private fun UserInputTextSpace(
 ) {
 
     val context = LocalContext.current
-    val hazeState = LocalHazedState.current
+    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_PAGE]
     val activity = context.asComponentActivityOrNull()
 
 
@@ -2086,3 +2098,24 @@ class TextFieldAdviser {
         _advise.remove(advise)
     }
 }
+
+@Composable
+fun ComposeA() {
+    DisposableEffect(true) {
+        print("ComposeA DisposableEffect")
+        onDispose {
+
+        }
+    }
+    ComposeB()
+}
+
+@Composable
+fun ComposeB() {
+    SideEffect {
+        print("ComposeB SideEffect")
+    }
+}
+
+
+

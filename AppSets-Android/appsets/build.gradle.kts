@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
-apply(from = "custom_build.gradle")
+// apply(from = "custom_build.gradle")
 
 configure<LibraryExtension> {
     namespace = "xcj.app.appsets"
@@ -110,6 +110,7 @@ dependencies {
 
     implementation(libs.androidx.room)
     implementation(libs.androidx.room.runtime)
+
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.media3.exoplayer)
@@ -150,3 +151,4 @@ dependencies {
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.activity.ktx)
 }
+

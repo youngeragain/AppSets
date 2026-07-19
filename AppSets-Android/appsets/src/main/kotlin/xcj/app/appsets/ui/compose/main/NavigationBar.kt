@@ -43,6 +43,7 @@ import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import dev.chrisbanes.haze.materials.HazeMaterials
 import xcj.app.appsets.im.Bio
 import xcj.app.appsets.ui.compose.LocalUseCaseOfConversation
+import xcj.app.appsets.ui.compose.LocalUseCaseOfNavigation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfScreen
 import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.custom_component.HorizontalOverscrollBox2
@@ -52,7 +53,8 @@ import xcj.app.appsets.ui.model.TabAction
 import xcj.app.appsets.ui.model.TabItem
 import xcj.app.appsets.usecase.NavigationUseCase
 import xcj.app.compose_share.components.DesignHDivider
-import xcj.app.compose_share.components.LocalHazedState
+import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
+import xcj.app.compose_share.components.LocalHazedStateMap
 import xcj.app.compose_share.modifier.hazeEffectIfAvailable
 
 private const val TAG = "NavigationBar"
@@ -103,15 +105,16 @@ private fun StandardNavigationBar(
     onSearchBarClick: () -> Unit,
     onBioClick: (Bio?) -> Unit,
 ) {
-    val hazeState = LocalHazedState.current
-    val modifierOverride = if (!inSearchMode) {
+    val navigationUseCase = LocalUseCaseOfNavigation.current
+    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_MAIN]
+    val modifierOverride = if (inSearchMode) {
         modifier
-            .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
             .fillMaxWidth()
             .navigationBarsPadding()
             .imePadding()
     } else {
         modifier
+            .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
             .fillMaxWidth()
             .navigationBarsPadding()
             .imePadding()
@@ -120,7 +123,7 @@ private fun StandardNavigationBar(
         modifier = modifierOverride
     )
     {
-        if (!inSearchMode) {
+        if (!inSearchMode && !navigationUseCase.navigationBarStyle.isFloating) {
             DesignHDivider()
             Spacer(modifier = Modifier.height(6.dp))
         }

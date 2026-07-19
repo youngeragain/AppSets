@@ -10,7 +10,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
-apply(from = "custom_build.gradle")
+// apply(from = "custom_build.gradle")
 
 
 configure<ApplicationExtension> {
@@ -109,9 +109,10 @@ dependencies {
     implementation(project(":share"))
     implementation(project(":proxy"))
 
-    baselineProfile(project(":baselineprofile"))
+    // baselineProfile(project(":baselineprofile"))
     implementation(libs.androidx.profileinstaller)
 }
+
 
 fun getKeystoreProperties(): Properties? {
     val keystorePropertiesFile = rootProject.file("keystore.properties")

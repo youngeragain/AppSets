@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -40,6 +41,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -185,7 +187,9 @@ import xcj.app.appsets.util.BundleDefaults
 import xcj.app.appsets.util.compose_state.ComposeStateUpdater
 import xcj.app.appsets.util.compose_state.RuntimeSingleStateUpdater
 import xcj.app.appsets.util.ktx.toast
-import xcj.app.compose_share.components.LocalHazedState
+import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
+import xcj.app.compose_share.components.HAZE_KEY_OF_PAGE
+import xcj.app.compose_share.components.LocalHazedStateMap
 import xcj.app.compose_share.components.LocalVisibilityComposeStateProvider
 import xcj.app.compose_share.components.ProgressiveVisibilityComposeState
 import xcj.app.compose_share.components.VisibilityComposeStateProvider
@@ -219,7 +223,7 @@ fun MainNaviHostPagesContainer(
     hostContextName: String = MainActivity.TAG
 ) {
     val navController = LocalNavControllers.current[KEY_MAIN_NAVI_CONTROLLER] ?: return
-    val hazeState = LocalHazedState.current
+    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_MAIN]
     val restrictedContentHandleState = rememberRestrictedContentHandleState()
     Box(modifier = modifier.hazeSourceIfAvailable(hazeState)) {
         DesignNaviHostIf(
@@ -1906,7 +1910,6 @@ private fun showContentSelectionDialog(
     coroutineScope: CoroutineScope,
 ) {
     val contentSelectionRequest = ContentSelectionRequest(
-        context,
         contextName,
         requestKey,
         requestSelectionTypeParams,

@@ -1,0 +1,18 @@
+- [x] 清理 `gradle.properties` 中的废弃标志
+- [x] 移除根目录 `build.gradle.kts` 中的 `kotlin-android` 插件声明
+- [x] 批量移除各子模块 `build.gradle.kts` 中的 `kotlin-android` 插件应用
+    - [x] `:app`
+    - [x] `:appsets`
+    - [x] `:bard`
+    - [x] `:baselineprofile`
+    - [x] `:compose_share`
+    - [x] `:connect:bluetooth`
+    - [x] `:connect:wlan`
+    - [x] `:io`
+    - [x] `:launcher`
+    - [x] `:proxy`
+    - [x] `:screen_share`
+    - [x] `:share`
+    - [x] `:starter`
+    - [x] `:webserver`
+- [/] 执行 Gradle Sync 验证

@@ -111,6 +111,7 @@ class SystemUseCase(
     }
 
     suspend fun checkUpdate(nowSpaceContentUseCase: NowSpaceContentUseCase) {
+        return
         val context = LocalApplication.current
         val packageInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             context.packageManager.getPackageInfo(

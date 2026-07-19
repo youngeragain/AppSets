@@ -2,6 +2,7 @@
 
 package xcj.app.appsets.ui.compose.search
 
+import android.util.Log
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -89,9 +90,16 @@ import xcj.app.appsets.ui.compose.outside.ScreensList
 import xcj.app.appsets.ui.model.page_state.SearchPageUIState
 import xcj.app.appsets.ui.model.state.SearchResult
 import xcj.app.compose_share.components.DesignTextField
-import xcj.app.compose_share.components.LocalHazedState
+import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
+import xcj.app.compose_share.components.HAZE_KEY_OF_PAGE
+import xcj.app.compose_share.components.LocalHazedStateMap
 import xcj.app.compose_share.modifier.hazeEffectIfAvailable
+import xcj.app.compose_share.modifier.hazeSourceIfAvailable
+import xcj.app.compose_share.modifier.rememberHazeStateIfAvailable
+import xcj.app.starter.android.util.PurpleLogger
 import java.util.Locale
+
+private const val TAG = "SearchPage"
 
 @Composable
 fun SearchPage(
@@ -104,15 +112,19 @@ fun SearchPage(
     val coroutineScope = rememberCoroutineScope()
     val searchUseCase = LocalUseCaseOfSearch.current
     val searchState by searchUseCase.searchPageUIState
-
+    val hazeState = rememberHazeStateIfAvailable()
+    val hazeStateMap = LocalHazedStateMap.current
     DisposableEffect(key1 = true, effect = {
+        Log.d(TAG, "DisposableEffect")
+        hazeStateMap[HAZE_KEY_OF_PAGE] = hazeState
         searchUseCase.attachToSearchFlow(coroutineScope)
         onDispose {
+            hazeStateMap.remove(HAZE_KEY_OF_PAGE)
             searchUseCase.detachToSearchFlow()
         }
     })
 
-    SearchPageResults(
+    SearchResultsPage(
         searchPageUIState = searchState,
         onBioClick = onBioClick,
         onApplicationLongPress = onApplicationLongPress,
@@ -127,7 +139,7 @@ fun SearchInputBar(
     onInputContent: (String) -> Unit
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
-    val hazeState = LocalHazedState.current
+    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_MAIN]
     val searchUseCase = LocalUseCaseOfSearch.current
     val searchPageState by searchUseCase.searchPageUIState
     val focusRequester = remember {
@@ -247,12 +259,13 @@ fun searchBarBorderStroke(searchPageUIState: SearchPageUIState): BorderStroke {
 }
 
 @Composable
-fun SearchPageResults(
+fun SearchResultsPage(
     searchPageUIState: SearchPageUIState,
     onBioClick: (Bio) -> Unit,
     onApplicationLongPress: (Application) -> Unit,
     onScreenMediaClick: (ScreenMediaFileUrl, List<ScreenMediaFileUrl>) -> Unit,
 ) {
+    Log.d(TAG, "SearchResultsPage")
     AnimatedContent(
         targetState = searchPageUIState, contentAlignment = Alignment.TopCenter, transitionSpec = {
             if (searchPageUIState is SearchPageUIState.SearchStart) {
@@ -360,19 +373,17 @@ fun SearchSuccessPages(
     onApplicationLongPress: (Application) -> Unit,
     onScreenMediaClick: (ScreenMediaFileUrl, List<ScreenMediaFileUrl>) -> Unit,
 ) {
-    val hazeState = LocalHazedState.current
+    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_PAGE]
+    PurpleLogger.current.d(TAG, "SearchSuccessPages, hazeState:" + hazeState)
     val pagerState = rememberPagerState { searchSuccess.results.size }
     val coroutineScope = rememberCoroutineScope()
-    LaunchedEffect(pagerState.currentPage) {
-
-    }
-
     Box {
         HorizontalPager(
-            modifier = Modifier,
+            modifier = Modifier.hazeSourceIfAvailable(hazeState),
             state = pagerState,
             verticalAlignment = Alignment.Top
-        ) { index ->
+        )
+        { index ->
             when (val searchResult = searchSuccess.results[index]) {
                 is SearchResult.SearchedApplications -> {
                     SearchedApplicationsPage(

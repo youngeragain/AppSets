@@ -118,7 +118,7 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
             queueName = null
             uid = null
         }.onSuccess {
-            BrokerTest.imOnLineState.value = IMOnlineState.Offline
+            BrokerTest.pushImState(ImState.Offline())
             PurpleLogger.current.d(TAG, "closeConnection, success")
         }.onFailure {
             PurpleLogger.current.d(TAG, "closeConnection, failed")
@@ -135,12 +135,12 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
 
     override fun handleRecovery(recoverable: Recoverable?) {
         PurpleLogger.current.d(TAG, "handleRecovery")
-        BrokerTest.imOnLineState.value = IMOnlineState.Online()
+        BrokerTest.pushImState(ImState.Online())
     }
 
     override fun handleRecoveryStarted(recoverable: Recoverable?) {
         PurpleLogger.current.d(TAG, "handleRecoveryStarted")
-        BrokerTest.imOnLineState.value = IMOnlineState.Offline
+        BrokerTest.pushImState(ImState.Offline())
     }
 
     private fun basicConnect() {
@@ -173,7 +173,7 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
             connection = autoRecoveringConnection
             channel = autoRecoveringConnection.createChannel()
         }.onSuccess {
-            BrokerTest.imOnLineState.value = IMOnlineState.Online()
+            BrokerTest.pushImState(ImState.Online())
             PurpleLogger.current.d(
                 TAG,
                 "basicConnect, final connection connected!"

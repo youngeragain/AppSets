@@ -41,6 +41,8 @@ configure<LibraryExtension> {
 dependencies {
     implementation(project(":starter"))
 
+
     implementation(libs.image.compressor)
     implementation(libs.tencent.cos.lite)
 }
+
