@@ -16,6 +16,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -1216,10 +1217,16 @@ fun MainNaviHostPagesContainer(
                     fadeOut(tween(140))
                 },
                 popEnterTransition = {
-                    fadeIn(tween(160))
+                    fadeIn(tween(220)) + scaleIn(
+                        initialScale = 0.94f,
+                        animationSpec = tween(260)
+                    )
                 },
                 popExitTransition = {
-                    fadeOut(tween(140))
+                    fadeOut(tween(180)) + scaleOut(
+                        targetScale = 0.92f,
+                        animationSpec = tween(240)
+                    )
                 }
             ) {
                 val context = LocalContext.current
@@ -1782,23 +1789,36 @@ fun DesignNaviHostIf(
                 fadeOut(animationSpec = tween(140))
             },
             popEnterTransition = {
-                // The page being returned to can be much heavier than the page
-                // being dismissed; fading it in avoids re-scaling a large layer
-                // while the nav bar restores its tabs.
-                fadeIn(animationSpec = tween(160))
+                // Mirror the push animation on the way back: the page being
+                // returned to grows into place instead of appearing instantly.
+                fadeIn(animationSpec = tween(220)) + scaleIn(
+                    initialScale = 0.94f,
+                    animationSpec = tween(260)
+                )
             },
             popExitTransition = {
-                fadeOut(animationSpec = tween(140))
+                // The dismissed page recedes while fading, so the back gesture
+                // has the same motion language as opening a page.
+                fadeOut(animationSpec = tween(180)) + scaleOut(
+                    targetScale = 0.92f,
+                    animationSpec = tween(240)
+                )
             },
             // Navigation Compose 2.10 drives predictive-back progress through
             // these transitions. Without them the system falls back to its own
             // default animation (fade + scaleOut), so the custom page transition
             // above is lost while the back gesture is in progress.
             predictivePopEnterTransition = {
-                fadeIn(animationSpec = tween(160))
+                fadeIn(animationSpec = tween(220)) + scaleIn(
+                    initialScale = 0.94f,
+                    animationSpec = tween(260)
+                )
             },
             predictivePopExitTransition = {
-                fadeOut(animationSpec = tween(140))
+                fadeOut(animationSpec = tween(180)) + scaleOut(
+                    targetScale = 0.92f,
+                    animationSpec = tween(240)
+                )
             },
             contentAlignment = Alignment.TopCenter,
             builder = {

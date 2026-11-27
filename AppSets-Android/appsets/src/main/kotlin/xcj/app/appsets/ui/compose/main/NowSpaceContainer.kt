@@ -305,9 +305,10 @@ private fun QuickStepBarContainer(
                 }
 
                 is NowSpaceContent.AudioPlayer -> {
-                    mediaRemoteExoUseCase.isAudioCardVisible.value &&
-                            currentRoute != PageRouteNames.AudioPlaybackPage &&
-                            currentRoute != PageRouteNames.MusicLibraryPage
+                    // The global shrunken playback card is intentionally disabled;
+                    // playback outside the full player is represented by the
+                    // navigation bar audio pill only.
+                    false
                 }
 
                 else -> true

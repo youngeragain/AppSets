@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import xcj.app.appsets.im.Bio
 import xcj.app.appsets.ui.compose.LocalUseCaseOfConversation
@@ -85,6 +86,7 @@ import xcj.app.compose_share.components.rememberHazeStateOf
 import xcj.app.compose_share.modifier.hazeEffectIfAvailable
 import xcj.app.music.LocalUseCaseOfMediaRemoteExo
 import xcj.app.music.playback.MediaRemoteExoUseCase
+import xcj.app.music.ui.AudioArtwork
 import kotlin.math.roundToInt
 
 private const val TAG = "NavigationBar"
@@ -104,6 +106,7 @@ fun NavigationBar(
     onInputContent: (String) -> Unit,
     onSearchBarClick: () -> Unit,
     onBioClick: (Bio?) -> Unit,
+    onAudioPillClick: () -> Unit,
 ) {
     AnimatedVisibility(
         modifier = modifier,
@@ -120,7 +123,8 @@ fun NavigationBar(
             onInputContent = onInputContent,
             onTabClick = onTabClick,
             onSearchBarClick = onSearchBarClick,
-            onBioClick = onBioClick
+            onBioClick = onBioClick,
+            onAudioPillClick = onAudioPillClick
         )
     }
 }
@@ -137,18 +141,16 @@ private fun StandardNavigationBar(
     onInputContent: (String) -> Unit,
     onSearchBarClick: () -> Unit,
     onBioClick: (Bio?) -> Unit,
+    onAudioPillClick: () -> Unit,
 ) {
     val mediaRemoteExoUseCase = LocalUseCaseOfMediaRemoteExo.current
     val navigationUseCase = LocalUseCaseOfNavigation.current
     val currentRoute by navigationUseCase.currentRouteState
     val audioPlayerState by mediaRemoteExoUseCase.audioPlayerState
-    val isAudioCardVisible by mediaRemoteExoUseCase.isAudioCardVisible
-    // The music library already has its own now-playing card and the playback
-    // page owns the full controls, so no floating playback pill there.
-    val hideAudioNavChrome = currentRoute == PageRouteNames.MusicLibraryPage ||
-            currentRoute == PageRouteNames.AudioPlaybackPage
+    // The full player owns its controls. Everywhere else the nav-bar audio pill
+    // is the only compact playback surface.
+    val hideAudioNavChrome = currentRoute == PageRouteNames.AudioPlaybackPage
     val showAudioPill = !inSearchMode &&
-            !isAudioCardVisible &&
             !hideAudioNavChrome &&
             audioPlayerState.id != MediaRemoteExoUseCase.DEFAULT_EMPTY_UUID
     val hazeState = rememberHazeStateOf(HAZE_KEY_OF_MAIN)
@@ -182,8 +184,8 @@ private fun StandardNavigationBar(
             val rowContentWidth = viewportWidth - 16.dp
             // The width is animated inside NavigationSearchBar so the rest of
             // the navigation bar is not recomposed on every animation frame.
-            // The glass avatar frame is 46dp.
-            val searchBarExpandedWidth = (rowContentWidth - 8.dp - 46.dp - 16.dp)
+            // The glass avatar frame matches the 42dp tab buttons.
+            val searchBarExpandedWidth = (rowContentWidth - 8.dp - 42.dp - 16.dp)
                 .coerceAtMost(SEARCH_BAR_MAX_WIDTH)
                 .coerceAtLeast(0.dp)
             val searchBarTargetWidth = when {
@@ -205,12 +207,11 @@ private fun StandardNavigationBar(
                         // whole group centered.
                         .horizontalScroll(scrollState)
                         .widthIn(min = viewportWidth)
-                        .padding(horizontal = 8.dp),
+                        .padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    // Anchor to the trailing edge: the avatar and the search
-                    // bar keep their position while the tabs collapse, so the
-                    // row morphs instead of re-centering itself.
-                    horizontalArrangement = Arrangement.End
+                    // Center the whole navigation bar instead of anchoring it
+                    // to the trailing edge.
+                    horizontalArrangement = Arrangement.Center
                 ) {
                     // Collapse the tabs in step with the search bar. The tab
                     // content keeps its measured width and is revealed from
@@ -218,16 +219,15 @@ private fun StandardNavigationBar(
                     // instead of the tabs flashing in or out.
                     AnimatedTabRow(expanded = !inSearchMode) {
                         Row(
-                            modifier = Modifier.padding(end = 8.dp),
+                            modifier = Modifier.padding(end = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             tabItems.forEach { tabItem ->
                                 TabItemContainer(
                                     modifier = Modifier,
                                     hostVisible = hostVisible,
                                     tabItem = tabItem,
-                                    hideActions = showAudioPill,
                                     onTabClick = onTabClick
                                 )
                             }
@@ -258,13 +258,12 @@ private fun StandardNavigationBar(
                                 title = audioPlayerState.title.ifBlank {
                                     stringResource(xcj.app.appsets.R.string.audio)
                                 },
+                                metadata = audioPlayerState.mediaMetadata,
                                 progress = audioPlayerState.progress,
                                 isPlaying = audioPlayerState.isPlaying,
-                                onClick = {
-                                    mediaRemoteExoUseCase.isAudioCardVisible.value = true
-                                }
+                                onClick = onAudioPillClick
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                         }
                     }
 
@@ -278,7 +277,7 @@ private fun StandardNavigationBar(
                         onInputContent = onInputContent,
                         onSearchBarClick = onSearchBarClick
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
                     // Keep the avatar outside the width-animated search subtree so
                     // it is not recomposed/reloaded on every animation frame.
                     NavigationSearchBarUsersSpace(onBioClick = onBioClick)
@@ -335,6 +334,7 @@ private fun AnimatedTabRow(
 @Composable
 private fun AudioNavPill(
     title: String,
+    metadata: MediaMetadata?,
     progress: Float,
     isPlaying: Boolean,
     onClick: () -> Unit,
@@ -343,7 +343,7 @@ private fun AudioNavPill(
     val fillFraction = progress.coerceIn(0f, 1f)
     Box(
         modifier = Modifier
-            .width(140.dp)
+            .width(104.dp)
             .height(42.dp)
             .clip(CircleShape)
             .background(colorScheme.surfaceVariant.copy(alpha = 0.55f), CircleShape)
@@ -361,15 +361,26 @@ private fun AudioNavPill(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Icon(
-                modifier = Modifier.size(18.dp),
-                painter = painterResource(xcj.app.compose_share.R.drawable.ic_audiotrack_24),
-                contentDescription = null,
-                tint = colorScheme.onSurfaceVariant
+            AudioArtwork(
+                metadata = metadata,
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(colorScheme.onSurfaceVariant.copy(alpha = 0.12f)),
+                fallback = {
+                    Icon(
+                        modifier = Modifier.size(16.dp),
+                        painter = painterResource(
+                            xcj.app.compose_share.R.drawable.ic_audiotrack_24
+                        ),
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant
+                    )
+                }
             )
             Text(
                 modifier = Modifier.weight(1f),
@@ -595,6 +606,7 @@ fun NavigationBarPreview() {
         onBackClick = {},
         onInputContent = {},
         onSearchBarClick = {},
-        onBioClick = {}
+        onBioClick = {},
+        onAudioPillClick = {}
     )
 }

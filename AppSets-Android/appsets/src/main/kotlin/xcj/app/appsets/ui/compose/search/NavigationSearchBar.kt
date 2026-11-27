@@ -371,7 +371,7 @@ fun LocalAccountUserAvatar(
     if (glass) {
         Box(
             modifier = modifier
-                .size(46.dp)
+                .size(42.dp)
                 .clip(CircleShape)
                 .background(
                     MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
@@ -382,7 +382,7 @@ fun LocalAccountUserAvatar(
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                     shape = CircleShape
                 )
-                .padding(3.dp),
+                .padding(2.dp),
             contentAlignment = Alignment.Center
         ) {
             if (loginState is AccountStatus.Logged) {

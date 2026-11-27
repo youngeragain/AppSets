@@ -141,7 +141,11 @@ class NavigationUseCase : ComposeLifecycleAware {
                 }
             }
 
-        val selectedRoute = currentRouteState.value ?: tabs.firstOrNull()?.routeName
+        val selectedRoute = if (currentRouteState.value == PageRouteNames.OnlineMusicPage) {
+            PageRouteNames.MusicLibraryPage
+        } else {
+            currentRouteState.value ?: tabs.firstOrNull()?.routeName
+        }
         barTabItems.value = tabs.map { tabItem ->
             when (tabItem) {
                 is TabItem.SampleTabItem ->
@@ -170,10 +174,10 @@ class NavigationUseCase : ComposeLifecycleAware {
 
         // Search is a transient overlay: keep the selected tab stable so the
         // navigation bar morph does not drop tab actions before animating.
-        val selectionRoute = if (currentRoute == PageRouteNames.SearchPage) {
-            this.lastRoute
-        } else {
-            currentRoute
+        val selectionRoute = when (currentRoute) {
+            PageRouteNames.SearchPage -> this.lastRoute
+            PageRouteNames.OnlineMusicPage -> PageRouteNames.MusicLibraryPage
+            else -> currentRoute
         }
         val newTabs = barTabItems.value.map {
             when (it) {

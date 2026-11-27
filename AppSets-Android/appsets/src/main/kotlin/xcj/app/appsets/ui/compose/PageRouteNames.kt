@@ -23,6 +23,7 @@ object PageRouteNames {
     const val AboutPage = "Main/AboutPage"
     const val AppsCenterPage = "Main/AppsCenterPage"
     const val MusicLibraryPage = xcj.app.music.MusicRoutes.LIBRARY
+    const val OnlineMusicPage = xcj.app.music.MusicRoutes.ONLINE
     const val AppDetailsPage = "Main/AppDetailsPage/{appid}"
     const val CreateAppPage = "Main/CreateAppPage/{appid}"
 

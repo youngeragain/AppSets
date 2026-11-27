@@ -3,6 +3,7 @@ package xcj.app.music.playback
 import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
 import android.os.Bundle
 import androidx.compose.runtime.MutableState
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -23,7 +24,6 @@ import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import xcj.app.music.playback.MediaRemoteExoUseCase
 import xcj.app.starter.android.functions.timestampToMSS
 import xcj.app.starter.android.util.PurpleLogger
 
@@ -113,13 +113,10 @@ class RemoteExoPlayer(
         val playerListener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
                 PurpleLogger.current.d(TAG, "onEvents:$events")
-                if (events.containsAny(
-                        Player.EVENT_IS_PLAYING_CHANGED,
-                        Player.EVENT_PLAY_WHEN_READY_CHANGED
-                    )
-                ) {
-                    updateAudioPlaybackState(player.playbackState)
-                }
+                updateAudioPlaybackState(player.playbackState)
+                // Keep duration/position fresh for paused playback, seeks and
+                // timeline changes; the periodic job only runs while playing.
+                syncProgress(player)
             }
 
             override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
@@ -139,6 +136,16 @@ class RemoteExoPlayer(
                 PurpleLogger.current.d(TAG, "onTracksChanged")
             }
 
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int,
+            ) {
+                PurpleLogger.current.d(TAG, "onPositionDiscontinuity:$reason")
+                val controller = mediaController ?: return
+                syncProgress(controller)
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 PurpleLogger.current.d(
                     TAG,
@@ -146,6 +153,7 @@ class RemoteExoPlayer(
                 )
                 updateAudioPlaybackState(playbackState)
                 val controller = mediaController ?: return
+                syncProgress(controller)
                 when (playbackState) {
                     Player.STATE_READY -> {
                         if (controller.playWhenReady) {
@@ -162,9 +170,8 @@ class RemoteExoPlayer(
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 super.onIsPlayingChanged(isPlaying)
-                val oldState = audioPlayerState.value
-                audioPlayerState.value = oldState.copy(isPlaying = isPlaying)
                 val controller = mediaController ?: return
+                syncProgress(controller)
                 if (isPlaying) {
                     startProgressUpdates(controller)
                 } else {
@@ -195,27 +202,36 @@ class RemoteExoPlayer(
             TAG,
             "startProgressUpdates, duration in ms:${mediaController.duration}"
         )
+        syncProgress(mediaController)
         progressRetrieveJob = owner.lifecycleScope.launch {
             while (true) {
-                val currentDuration = mediaController.duration
-                if (currentDuration == C.TIME_UNSET || currentDuration <= 0L) {
-                    delay(PROGRESS_INTERVAL_MS)
-                    continue
-                }
-                val currentPosition =
-                    mediaController.currentPosition.coerceIn(0L, currentDuration)
-                val oldState = audioPlayerState.value
-                audioPlayerState.value = oldState.copy(
-                    duration = timestampToMSS(currentDuration),
-                    durationRawValue = currentDuration,
-                    currentDurationRawValue = currentPosition,
-                    currentDuration = timestampToMSS(currentPosition),
-                    playbackState = mediaController.playbackState,
-                    isPlaying = mediaController.isPlaying
-                )
+                syncProgress(mediaController)
                 delay(PROGRESS_INTERVAL_MS)
             }
         }
+    }
+
+    /**
+     * Copies the live player timeline into [audioPlayerState].
+     *
+     * Called from every player event (not only while playing) so opening the
+     * player while paused, seeking while paused and track transitions all show
+     * the real position instead of falling back to 00:00.
+     */
+    private fun syncProgress(controller: Player) {
+        val rawDuration = controller.duration
+        val hasDuration = rawDuration != C.TIME_UNSET && rawDuration > 0L
+        val rawPosition = controller.currentPosition.coerceAtLeast(0L)
+        val position = if (hasDuration) rawPosition.coerceIn(0L, rawDuration) else rawPosition
+        val oldState = audioPlayerState.value
+        audioPlayerState.value = oldState.copy(
+            playbackState = controller.playbackState,
+            isPlaying = controller.isPlaying,
+            duration = if (hasDuration) timestampToMSS(rawDuration) else "",
+            durationRawValue = if (hasDuration) rawDuration else 0L,
+            currentDurationRawValue = position,
+            currentDuration = timestampToMSS(position),
+        )
     }
 
     private fun updateMediaMetadata(metadata: MediaMetadata) {
@@ -225,17 +241,11 @@ class RemoteExoPlayer(
         }
         val mediaController = this.mediaController ?: return
         val oldState = audioPlayerState.value
-        val duration = if (mediaController.duration == C.TIME_UNSET) {
-            0
-        } else {
-            mediaController.duration
-        }
-        audioPlayerState.value = oldState.copy(
-            mediaMetadata = metadata,
-            duration = timestampToMSS(duration),
-            durationRawValue = duration,
-            currentDuration = "00:00"
-        )
+        audioPlayerState.value = oldState.copy(mediaMetadata = metadata)
+        // Metadata may arrive before the timeline reports a duration; this
+        // still resets the position for the new item and later events fill in
+        // the real duration.
+        syncProgress(mediaController)
     }
 
     private fun releaseController() {
@@ -275,14 +285,26 @@ class RemoteExoPlayer(
             return
         }
         //new audio to play
+        val metadataExtras = Bundle().apply {
+            putString(
+                android.media.MediaMetadata.METADATA_KEY_MEDIA_ID,
+                source.uri
+            )
+            source.lyrics?.takeIf { it.isNotBlank() }
+                ?.let { putString("lyrics", it) }
+        }
+        val artworkUri = source.artworkUri
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { runCatching { Uri.parse(it) }.getOrNull() }
         val mediaMetadata = MediaMetadata.Builder()
             .setTitle(source.name)
-            .setExtras(Bundle().apply {
-                putString(
-                    android.media.MediaMetadata.METADATA_KEY_MEDIA_ID,
-                    source.uri
-                )
-            })
+            .setExtras(metadataExtras)
+            .apply {
+                source.artist?.takeIf { it.isNotBlank() }?.let { setArtist(it) }
+                source.album?.takeIf { it.isNotBlank() }?.let { setAlbumTitle(it) }
+                artworkUri?.let { setArtworkUri(it) }
+            }
             .build()
         audioPlayerState.value = oldState.copy(
             id = source.id,
@@ -290,6 +312,11 @@ class RemoteExoPlayer(
         )
         val commandBundle = Bundle().apply {
             putString("url", source.uri)
+            putString("title", source.name)
+            source.artist?.takeIf { it.isNotBlank() }?.let { putString("artist", it) }
+            source.album?.takeIf { it.isNotBlank() }?.let { putString("album", it) }
+            source.artworkUri?.takeIf { it.isNotBlank() }?.let { putString("artworkUri", it) }
+            source.lyrics?.takeIf { it.isNotBlank() }?.let { putString("lyrics", it) }
         }
         mediaController?.sendCustomCommand(
             SessionCommand("set_playback_item", commandBundle),
@@ -314,11 +341,13 @@ class RemoteExoPlayer(
         if (!isBound()) {
             return
         }
-        when (mediaController?.playbackState) {
-            Player.STATE_IDLE -> mediaController?.prepare()
-            Player.STATE_ENDED -> mediaController?.seekTo(0)
+        val controller = mediaController ?: return
+        when (controller.playbackState) {
+            Player.STATE_IDLE -> controller.prepare()
+            Player.STATE_ENDED -> controller.seekTo(0)
         }
-        mediaController?.play()
+        controller.play()
+        syncProgress(controller)
     }
 
 
@@ -326,7 +355,9 @@ class RemoteExoPlayer(
         if (!isBound()) {
             return
         }
-        mediaController?.pause()
+        val controller = mediaController ?: return
+        controller.pause()
+        syncProgress(controller)
     }
 
     fun stop() {
@@ -340,12 +371,20 @@ class RemoteExoPlayer(
         if (!isBound()) {
             return
         }
-        mediaController?.seekTo(duration)
+        val controller = mediaController ?: return
+        controller.seekTo(duration)
+        syncProgress(controller)
     }
 
     override fun onCreate(owner: LifecycleOwner) {
         super.onCreate(owner)
         mLifecycleOwner = owner
+        if (isBound()) {
+            mediaController?.let { syncProgress(it) }
+            if (mediaController?.isPlaying == true) {
+                mediaController?.let { startProgressUpdates(it) }
+            }
+        }
     }
 
     override fun onStart(owner: LifecycleOwner) {

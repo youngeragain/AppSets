@@ -54,4 +54,10 @@ data class AudioSource(
     val id: String,
     val name: String,
     val uri: String,
+    val artist: String? = null,
+    val album: String? = null,
+    /** HTTP(S) or content URI for the cover shown by the player and system UI. */
+    val artworkUri: String? = null,
+    /** Raw LRC/plain lyric text passed through MediaMetadata extras. */
+    val lyrics: String? = null,
 )

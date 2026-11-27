@@ -42,13 +42,25 @@ class MediaPlayback101Service : MediaLibraryService() {
     }
 
     /**
-     * Read embedded title/artist/artwork for local audio so the player UI can
-     * show a real album cover instead of a generic placeholder.
+     * Build a MediaItem for local files or remote URLs.
+     *
+     * Remote audio has no embedded metadata, so the client passes title/artist/
+     * artwork/lyrics through the custom session command. Local files still use
+     * MediaMetadataRetriever, filling only the fields the caller did not supply.
      */
-    private fun createMediaItem(uriString: String): MediaItem {
+    private fun createMediaItem(uriString: String, commandExtras: Bundle? = null): MediaItem {
         val builder = MediaItem.Builder().setUri(uriString)
         val uri = runCatching { Uri.parse(uriString) }.getOrNull()
         val scheme = uri?.scheme
+
+        var title = commandExtras?.getString("title")?.takeIf { it.isNotBlank() }
+        var artist = commandExtras?.getString("artist")?.takeIf { it.isNotBlank() }
+        var album = commandExtras?.getString("album")?.takeIf { it.isNotBlank() }
+        var albumArtist: String? = null
+        var artworkUri = commandExtras?.getString("artworkUri")?.takeIf { it.isNotBlank() }
+        val lyrics = commandExtras?.getString("lyrics")?.takeIf { it.isNotBlank() }
+        var artworkData: ByteArray? = null
+
         if (scheme == "file" || scheme == "content") {
             runCatching {
                 val retriever = MediaMetadataRetriever()
@@ -56,29 +68,52 @@ class MediaPlayback101Service : MediaLibraryService() {
                     if (scheme == "content") {
                         retriever.setDataSource(this@MediaPlayback101Service, uri)
                     } else {
-                        uri?.path?.let(retriever::setDataSource)
+                        val filePath = uri.path
+                        if (filePath != null) {
+                            retriever.setDataSource(filePath)
+                        }
                     }
-                    val metadata = MediaMetadata.Builder()
-                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let(metadata::setTitle)
-                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let(metadata::setArtist)
-                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let(metadata::setAlbumTitle)
-                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let(metadata::setAlbumArtist)
-                    retriever.embeddedPicture?.let { picture ->
-                        metadata.setArtworkData(picture, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    if (title == null) {
+                        title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                            ?.takeIf { it.isNotBlank() }
                     }
-                    builder.setMediaMetadata(metadata.build())
+                    if (artist == null) {
+                        artist =
+                            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                                ?.takeIf { it.isNotBlank() }
+                    }
+                    if (album == null) {
+                        album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                            ?.takeIf { it.isNotBlank() }
+                    }
+                    albumArtist = retriever.extractMetadata(
+                        MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST
+                    )?.takeIf { it.isNotBlank() }
+                    artworkData = retriever.embeddedPicture
                 } finally {
                     retriever.release()
                 }
             }
+        }
+
+        val hasMetadata = title != null || artist != null || album != null ||
+                albumArtist != null || artworkUri != null || artworkData != null || lyrics != null
+        if (hasMetadata) {
+            val metadata = MediaMetadata.Builder()
+            title?.let { metadata.setTitle(it) }
+            artist?.let { metadata.setArtist(it) }
+            album?.let { metadata.setAlbumTitle(it) }
+            albumArtist?.let { metadata.setAlbumArtist(it) }
+            artworkUri?.let { rawUri ->
+                runCatching { Uri.parse(rawUri) }.getOrNull()?.let(metadata::setArtworkUri)
+            }
+            artworkData?.let {
+                metadata.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            }
+            if (lyrics != null) {
+                metadata.setExtras(Bundle().apply { putString("lyrics", lyrics) })
+            }
+            builder.setMediaMetadata(metadata.build())
         }
         return builder.build()
     }
@@ -143,7 +178,7 @@ class MediaPlayback101Service : MediaLibraryService() {
                 val itemUrl = customCommand.customExtras.getString("url")
                 PurpleLogger.current.d(TAG, "url:${itemUrl}")
                 itemUrl?.let {
-                    val mediaItem = createMediaItem(it)
+                    val mediaItem = createMediaItem(it, customCommand.customExtras)
                     player.setMediaItem(mediaItem)
                     player.playWhenReady = true
                     player.prepare()

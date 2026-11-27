@@ -6,6 +6,7 @@ import androidx.navigation.compose.composable
 import xcj.app.music.MusicRoutes
 import xcj.app.music.ui.AudioPlaybackPage
 import xcj.app.music.ui.MusicLibraryPage
+import xcj.app.music.ui.OnlineMusicPage
 import xcj.app.starter.test.ComposeEvent
 import xcj.app.starter.test.NaviHostParams
 
@@ -31,6 +32,14 @@ class ComposeEventHandler {
     ) {
         navGraphBuilder.composable(MusicRoutes.LIBRARY) {
             MusicLibraryPage(
+                onOpenAudioPlayer = {
+                    navController.navigate(MusicRoutes.PLAYBACK)
+                }
+            )
+        }
+        navGraphBuilder.composable(MusicRoutes.ONLINE) {
+            OnlineMusicPage(
+                onBackClick = navController::navigateUp,
                 onOpenAudioPlayer = {
                     navController.navigate(MusicRoutes.PLAYBACK)
                 }

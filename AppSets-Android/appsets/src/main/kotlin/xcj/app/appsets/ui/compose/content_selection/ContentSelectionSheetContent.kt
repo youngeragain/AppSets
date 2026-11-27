@@ -77,6 +77,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -88,6 +89,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -137,6 +139,9 @@ import java.io.File
 
 /** Width reserved on the left for the floating vertical tab rail. */
 private val SelectionSideTabSpace = 72.dp
+
+/** Zero when only one selection type exists, so the content can use the full width. */
+private val LocalSelectionSideTabSpace = staticCompositionLocalOf { SelectionSideTabSpace }
 
 /**
  * Preferred size of one media grid cell. The column count is derived from the
@@ -1028,6 +1033,14 @@ private fun AppImplContentSelectionContent(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
+            val hasMultipleSelectionTypes = selectionTypes.size > 1
+            CompositionLocalProvider(
+                LocalSelectionSideTabSpace provides if (hasMultipleSelectionTypes) {
+                    SelectionSideTabSpace
+                } else {
+                    0.dp
+                }
+            ) {
             AnimatedContent(
                 modifier = Modifier.fillMaxSize(),
                 targetState = selectedIndex,
@@ -1117,17 +1130,20 @@ private fun AppImplContentSelectionContent(
                     )
                 }
             }
-        }
-            // Tabs float vertically on the left; every page reserves
-            // SelectionSideTabSpace so its content starts to the right of the rail.
-            SelectionSideTabRail(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .padding(start = 10.dp),
-                selectionTypes = selectionTypes,
-                selectedIndex = selectedIndex,
-                onSelect = { index -> selectedIndex = index }
-            )
+            }
+            }
+            // Tabs float vertically on the left; when there are multiple
+            // selection types every page reserves the rail width on the left.
+            if (hasMultipleSelectionTypes) {
+                SelectionSideTabRail(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = 10.dp),
+                    selectionTypes = selectionTypes,
+                    selectedIndex = selectedIndex,
+                    onSelect = { index -> selectedIndex = index }
+                )
+            }
             val currentSelectionType = selectionTypes.getOrNull(selectedIndex)
             val showSearch = currentSelectionType == ContentSelectionTypes.IMAGE ||
                     currentSelectionType == ContentSelectionTypes.VIDEO ||
@@ -1296,6 +1312,7 @@ private fun CameraContentSelection(
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current
     val hapticFeedback = LocalHapticFeedback.current
+    val sideTabSpace = LocalSelectionSideTabSpace.current
     val cameraComponents = remember {
         CameraComponents().apply {
             prepare(context)
@@ -1394,7 +1411,7 @@ private fun CameraContentSelection(
                     )
                 )
                 .padding(
-                    start = SelectionSideTabSpace + 8.dp,
+                    start = sideTabSpace + 8.dp,
                     top = 12.dp,
                     end = 8.dp,
                     bottom = with(density) { choiceSegmentedButtonSize.height.toDp() } + 12.dp
@@ -1625,6 +1642,7 @@ private fun LocationContentSelection(
 ) {
     val density = LocalDensity.current
     val hapticFeedback = LocalHapticFeedback.current
+    val sideTabSpace = LocalSelectionSideTabSpace.current
     var isPreviewEnabled by remember { mutableStateOf(false) }
     val address = "四川省成都市武侯区锦悦西路2"
     val coordinate = "104.066284, 30.572938"
@@ -1638,7 +1656,7 @@ private fun LocationContentSelection(
                 )
             )
             .padding(
-                start = SelectionSideTabSpace + 8.dp,
+                start = sideTabSpace + 8.dp,
                 top = 12.dp,
                 end = 8.dp,
                 bottom = with(density) { choiceSegmentedButtonSize.height.toDp() } + 12.dp
@@ -1963,6 +1981,7 @@ private fun PictureContentSelection(
     val context = LocalContext.current
     val density = LocalDensity.current
     val hapticFeedback = LocalHapticFeedback.current
+    val sideTabSpace = LocalSelectionSideTabSpace.current
     val contentSelectionResultsProvider = remember {
         ContentSelectionResultsProvider(MediaStore.Images::class.java)
     }
@@ -1982,7 +2001,7 @@ private fun PictureContentSelection(
     val gridCount by remember {
         derivedStateOf {
             val availableWidth = with(density) {
-                boxSize.width.toDp() - SelectionSideTabSpace - 8.dp
+                boxSize.width.toDp() - sideTabSpace - 8.dp
             }
             if (availableWidth <= 0.dp) {
                 3
@@ -2000,7 +2019,7 @@ private fun PictureContentSelection(
         derivedStateOf {
             with(density) {
                 val availableWidth = boxSize.width.toDp() -
-                        SelectionSideTabSpace - 8.dp
+                        sideTabSpace - 8.dp
                 ((availableWidth - 2.dp * gridCount * 2) / gridCount)
                     .coerceAtLeast(0.dp)
             }
@@ -2023,7 +2042,7 @@ private fun PictureContentSelection(
             modifier = Modifier.fillMaxSize(),
             state = gridState,
             contentPadding = PaddingValues(
-                start = SelectionSideTabSpace + 4.dp,
+                start = sideTabSpace + 4.dp,
                 top = 64.dp,
                 end = 4.dp,
                 bottom = 96.dp
@@ -2170,6 +2189,7 @@ private fun VideoContentSelection(
     val density = LocalDensity.current
     val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
+    val sideTabSpace = LocalSelectionSideTabSpace.current
     val contentSelectionResultsProvider = remember {
         ContentSelectionResultsProvider(MediaStore.Video::class.java)
     }
@@ -2190,7 +2210,7 @@ private fun VideoContentSelection(
     val gridCount by remember {
         derivedStateOf {
             val availableWidth = with(density) {
-                boxSize.width.toDp() - SelectionSideTabSpace - 8.dp
+                boxSize.width.toDp() - sideTabSpace - 8.dp
             }
             if (availableWidth <= 0.dp) {
                 3
@@ -2208,7 +2228,7 @@ private fun VideoContentSelection(
         derivedStateOf {
             with(density) {
                 val availableWidth = boxSize.width.toDp() -
-                        SelectionSideTabSpace - 8.dp
+                        sideTabSpace - 8.dp
                 ((availableWidth - 2.dp * gridCount * 2) / gridCount)
                     .coerceAtLeast(0.dp)
             }
@@ -2231,7 +2251,7 @@ private fun VideoContentSelection(
             modifier = Modifier.fillMaxSize(),
             state = gridState,
             contentPadding = PaddingValues(
-                start = SelectionSideTabSpace + 4.dp,
+                start = sideTabSpace + 4.dp,
                 top = 64.dp,
                 end = 4.dp,
                 bottom = 96.dp
@@ -2389,6 +2409,7 @@ private fun AudioContentSelection(
     val density = LocalDensity.current
     val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
+    val sideTabSpace = LocalSelectionSideTabSpace.current
     val contentSelectionResultsProvider = remember {
         ContentSelectionResultsProvider(MediaStore.Audio::class.java)
     }
@@ -2417,7 +2438,7 @@ private fun AudioContentSelection(
             modifier = Modifier.fillMaxSize(),
             state = columnState,
             contentPadding = PaddingValues(
-                start = SelectionSideTabSpace + 4.dp,
+                start = sideTabSpace + 4.dp,
                 top = 64.dp,
                 end = 4.dp,
                 bottom = 96.dp
@@ -2569,6 +2590,7 @@ private fun FileContentSelection(
     val density = LocalDensity.current
     val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
+    val sideTabSpace = LocalSelectionSideTabSpace.current
     val contentSelectionResultsProvider = remember {
         ContentSelectionResultsProvider(MediaStore.Files::class.java)
     }
@@ -2598,7 +2620,7 @@ private fun FileContentSelection(
                         modifier = Modifier.fillMaxSize(),
                         state = columnState,
                         contentPadding = PaddingValues(
-                            start = SelectionSideTabSpace + 12.dp,
+                            start = sideTabSpace + 12.dp,
                             top = 64.dp,
                             end = 12.dp,
                             bottom = 96.dp

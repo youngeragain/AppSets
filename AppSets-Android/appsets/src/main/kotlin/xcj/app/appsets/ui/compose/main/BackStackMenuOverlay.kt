@@ -256,6 +256,9 @@ fun backStackTitle(context: Context, route: String): String {
         route.startsWith(PageRouteNames.MusicLibraryPage) ->
             context.getString(xcj.app.appsets.R.string.music_library)
 
+        route.startsWith(PageRouteNames.OnlineMusicPage) ->
+            context.getString(xcj.app.music.R.string.online_music)
+
         route.startsWith(PageRouteNames.ConversationDetailsPage) ->
             context.getString(xcj.app.appsets.R.string.chat)
 
