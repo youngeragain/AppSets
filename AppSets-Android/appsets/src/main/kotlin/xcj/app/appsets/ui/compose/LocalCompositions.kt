@@ -10,7 +10,6 @@ import xcj.app.appsets.usecase.ConversationUseCase
 import xcj.app.appsets.usecase.GroupInfoUseCase
 import xcj.app.appsets.usecase.MediaAudioRecorderUseCase
 import xcj.app.appsets.usecase.MediaLocalExoUseCase
-import xcj.app.appsets.usecase.MediaRemoteExoUseCase
 import xcj.app.appsets.usecase.NavigationUseCase
 import xcj.app.appsets.usecase.NowSpaceContentUseCase
 import xcj.app.appsets.usecase.QRCodeUseCase
@@ -49,9 +48,6 @@ val LocalUseCaseOfScreen =
 
 val LocalUseCaseOfMediaLocalExo =
     staticCompositionLocalOf<MediaLocalExoUseCase> { error("No MediaLocalExoUseCase provided") }
-
-val LocalUseCaseOfMediaRemoteExo =
-    staticCompositionLocalOf<MediaRemoteExoUseCase> { error("No MediaRemoteExoUseCase provided") }
 
 val LocalUseCaseOfMediaAudioRecorder =
     staticCompositionLocalOf<MediaAudioRecorderUseCase> { error("No MediaAudioRecorderUseCase provided") }

@@ -36,7 +36,7 @@ import xcj.app.appsets.server.model.ScreenInfo
 import xcj.app.appsets.server.model.ScreenMediaFileUrl
 import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.custom_component.LoadMoreHandler
-import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
+import xcj.app.compose_share.components.VerticalOverscrollBox
 import xcj.app.compose_share.components.statusBarWithTopActionBarPaddingValues
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid

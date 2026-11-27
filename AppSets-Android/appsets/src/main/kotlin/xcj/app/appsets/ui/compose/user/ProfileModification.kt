@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.sp
 import xcj.app.appsets.server.model.UserInfo
 import xcj.app.appsets.ui.compose.content_selection.ContentSelectionResult
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
-import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
 import xcj.app.appsets.ui.compose.theme.ExtraLarge2
 import xcj.app.appsets.ui.model.UserInfoForModify
 import xcj.app.appsets.util.compose_state.ComposeStateUpdater
@@ -40,6 +39,7 @@ import xcj.app.appsets.util.compose_state.RuntimeSingleStateUpdater
 import xcj.app.appsets.util.reflect.TAG
 import xcj.app.compose_share.components.DesignTextField
 import xcj.app.compose_share.components.StatusBarWithTopActionBarSpacer
+import xcj.app.compose_share.components.VerticalOverscrollBox
 import xcj.app.starter.android.util.PurpleLogger
 
 @Composable

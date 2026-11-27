@@ -41,7 +41,7 @@ import xcj.app.appsets.im.Bio
 import xcj.app.appsets.server.model.UserInfo
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.ExpressivePageIndicator
-import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox2
+import xcj.app.compose_share.components.VerticalOverscrollBox2
 import xcj.app.compose_share.components.statusBarWithTopActionBarPaddingValues
 
 @Preview(showBackground = true)

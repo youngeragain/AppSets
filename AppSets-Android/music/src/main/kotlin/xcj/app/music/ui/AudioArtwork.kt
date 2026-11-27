@@ -1,4 +1,4 @@
-package xcj.app.appsets.ui.compose.media.music
+package xcj.app.music.ui
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -12,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.media3.common.MediaMetadata
-import xcj.app.appsets.ui.compose.custom_component.AnyImage
 
 /**
  * Shows embedded album artwork when available and lets the caller provide a

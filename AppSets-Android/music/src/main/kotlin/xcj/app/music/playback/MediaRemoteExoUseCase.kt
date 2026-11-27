@@ -1,27 +1,20 @@
-package xcj.app.appsets.usecase
+package xcj.app.music.playback
 
 import android.content.Context
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.LifecycleOwner
-import xcj.app.appsets.im.model.CommonURIJson
-import xcj.app.appsets.server.model.MediaContent
-import xcj.app.appsets.server.repository.AppSetsRepository
-import xcj.app.appsets.ui.model.state.SpotLight
-import xcj.app.appsets.usecase.component.media.RemoteExoPlayer
 import xcj.app.compose_share.dynamic.ComposeLifecycleAware
 
-class MediaRemoteExoUseCase(
-    private val appSetsRepository: AppSetsRepository,
-) : ComposeLifecycleAware {
+class MediaRemoteExoUseCase : ComposeLifecycleAware {
 
     companion object {
         private const val TAG = "MediaRemoteExoUseCase"
         const val DEFAULT_EMPTY_UUID = "00000000-0000-0000-0000-000000000000"
     }
 
-    val audioPlayerState: MutableState<SpotLight.AudioPlayer> =
-        mutableStateOf(SpotLight.AudioPlayer())
+    val audioPlayerState: MutableState<AudioPlayerState> =
+        mutableStateOf(AudioPlayerState())
 
     /**
      * Whether the floating audio card is expanded. Minimizing the card hides it
@@ -34,22 +27,18 @@ class MediaRemoteExoUseCase(
 
     private val remoteExoPlayer: RemoteExoPlayer = RemoteExoPlayer(audioPlayerState)
 
-    val serverMusicMediaContentList: MutableState<List<MediaContent>?> = mutableStateOf(null)
-
-    var currentPlaybackMediaContent: MediaContent? = null
-
     fun pauseAudio() {
         remoteExoPlayer.pause()
     }
 
-    fun playAudio(context: Context, musicURLJson: CommonURIJson) {
+    fun playAudio(context: Context, source: AudioSource) {
         isAudioCardVisible.value = true
-        remoteExoPlayer.playAudio(context, musicURLJson)
+        remoteExoPlayer.playAudio(context, source)
     }
 
-    fun playOrPauseAudio(context: Context, musicURLJson: CommonURIJson) {
+    fun playOrPauseAudio(context: Context, source: AudioSource) {
         isAudioCardVisible.value = true
-        remoteExoPlayer.playOrPauseAudio(context, musicURLJson)
+        remoteExoPlayer.playOrPauseAudio(context, source)
     }
 
     fun requestPause() {

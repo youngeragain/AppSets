@@ -22,7 +22,7 @@ object PageRouteNames {
     const val CliPage = "Main/CliPage"
     const val AboutPage = "Main/AboutPage"
     const val AppsCenterPage = "Main/AppsCenterPage"
-    const val MusicLibraryPage = "Main/MusicLibraryPage"
+    const val MusicLibraryPage = xcj.app.music.MusicRoutes.LIBRARY
     const val AppDetailsPage = "Main/AppDetailsPage/{appid}"
     const val CreateAppPage = "Main/CreateAppPage/{appid}"
 
@@ -36,7 +36,7 @@ object PageRouteNames {
     const val CreateGroupPage = "Main/CreateGroupPage"
     const val MediaFallPage = "Media/MediaFallPage"
     const val MediaPage = "Media/MediaPage"
-    const val AudioPlaybackPage = "Media/AudioPlaybackPage"
+    const val AudioPlaybackPage = xcj.app.music.MusicRoutes.PLAYBACK
 
     const val AIModelDetialsPage = "AI/DetailsPage"
     const val AgentSettingsPage = "AI/AgentSettingsPage"

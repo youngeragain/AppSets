@@ -42,10 +42,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import xcj.app.appsets.server.model.UpdateCheckResult
-import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
 import xcj.app.appsets.ui.compose.custom_component.preview_tooling.DesignPreviewCompositionLocalProvider
 import xcj.app.compose_share.components.BackActionTopBar
 import xcj.app.compose_share.components.StatusBarWithTopActionBarSpacer
+import xcj.app.compose_share.components.VerticalOverscrollBox
 
 @Preview(showBackground = true)
 @Composable

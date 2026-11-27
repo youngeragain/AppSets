@@ -1,4 +1,4 @@
-package xcj.app.appsets.ui.compose.custom_component
+package xcj.app.compose_share.components
 
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Box

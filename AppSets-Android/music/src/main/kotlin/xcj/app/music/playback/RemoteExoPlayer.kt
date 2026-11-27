@@ -1,4 +1,4 @@
-package xcj.app.appsets.usecase.component.media
+package xcj.app.music.playback
 
 import android.annotation.SuppressLint
 import android.content.ComponentName
@@ -23,16 +23,12 @@ import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import xcj.app.appsets.constants.Constants
-import xcj.app.appsets.im.model.CommonURIJson
-import xcj.app.appsets.service.MediaPlayback101Service
-import xcj.app.appsets.ui.model.state.SpotLight
-import xcj.app.appsets.usecase.MediaRemoteExoUseCase
+import xcj.app.music.playback.MediaRemoteExoUseCase
 import xcj.app.starter.android.functions.timestampToMSS
 import xcj.app.starter.android.util.PurpleLogger
 
 class RemoteExoPlayer(
-    private val audioPlayerState: MutableState<SpotLight.AudioPlayer>
+    private val audioPlayerState: MutableState<AudioPlayerState>,
 ) : DefaultLifecycleObserver {
 
     companion object {
@@ -260,17 +256,17 @@ class RemoteExoPlayer(
         )
     }
 
-    fun playAudio(context: Context, mediaJson: CommonURIJson) {
+    fun playAudio(context: Context, source: AudioSource) {
         if (!isBound()) {
             initializeController(context) {
-                playAudio(context, mediaJson)
+                playAudio(context, source)
             }
             return
         }
         PurpleLogger.current.d(TAG, "playAudio, mediaController:$mediaController")
         val oldState = audioPlayerState.value
 
-        if (oldState.id == mediaJson.bioId && mediaController?.currentMediaItem != null) {
+        if (oldState.id == source.id && mediaController?.currentMediaItem != null) {
             //same audio
             if (mediaController?.playbackState == Player.STATE_IDLE) {
                 mediaController?.prepare()
@@ -280,20 +276,20 @@ class RemoteExoPlayer(
         }
         //new audio to play
         val mediaMetadata = MediaMetadata.Builder()
-            .setTitle(mediaJson.bioName)
+            .setTitle(source.name)
             .setExtras(Bundle().apply {
                 putString(
                     android.media.MediaMetadata.METADATA_KEY_MEDIA_ID,
-                    mediaJson.uri
+                    source.uri
                 )
             })
             .build()
         audioPlayerState.value = oldState.copy(
-            id = mediaJson.bioId,
+            id = source.id,
             mediaMetadata = mediaMetadata
         )
         val commandBundle = Bundle().apply {
-            putString("url", mediaJson.uri)
+            putString("url", source.uri)
         }
         mediaController?.sendCustomCommand(
             SessionCommand("set_playback_item", commandBundle),
@@ -301,9 +297,9 @@ class RemoteExoPlayer(
         )
     }
 
-    fun playOrPauseAudio(context: Context, musicURLJson: CommonURIJson) {
+    fun playOrPauseAudio(context: Context, source: AudioSource) {
         val oldState = audioPlayerState.value
-        if (oldState.id == musicURLJson.bioId) {
+        if (oldState.id == source.id) {
             if (isPlaying()) {
                 pause()
             } else {
@@ -311,7 +307,7 @@ class RemoteExoPlayer(
             }
             return
         }
-        playAudio(context, musicURLJson)
+        playAudio(context, source)
     }
 
     fun play() {
@@ -384,7 +380,7 @@ class RemoteExoPlayer(
         if (audioPlayer.id == MediaRemoteExoUseCase.DEFAULT_EMPTY_UUID) {
             return true
         }
-        if (audioPlayer.title == Constants.STR_EMPTY) {
+        if (audioPlayer.title == "") {
             return true
         }
         return audioPlayer.playbackState == Player.STATE_IDLE ||

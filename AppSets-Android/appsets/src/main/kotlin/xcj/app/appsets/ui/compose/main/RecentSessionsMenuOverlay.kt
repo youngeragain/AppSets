@@ -47,9 +47,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
-import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox2
 import xcj.app.appsets.ui.compose.custom_component.glassPopupSurface
 import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
+import xcj.app.compose_share.components.VerticalOverscrollBox2
 import xcj.app.compose_share.components.rememberHazeStateOf
 
 data class RecentSessionMenuItem(

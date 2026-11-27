@@ -2,7 +2,6 @@
 
 package xcj.app.appsets.ui.compose.search
 
-import android.util.Log
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.snap
@@ -15,12 +14,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -40,6 +38,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -73,7 +72,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
 import kotlinx.coroutines.launch
 import xcj.app.appsets.cli.AppCommand
 import xcj.app.appsets.im.Bio
@@ -85,24 +83,23 @@ import xcj.app.appsets.server.model.GroupInfo
 import xcj.app.appsets.server.model.ScreenMediaFileUrl
 import xcj.app.appsets.server.model.UserInfo
 import xcj.app.appsets.ui.compose.LocalUseCaseOfSearch
-import xcj.app.appsets.usecase.ConversationUseCase
 import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.apps.SimpleApplicationList
 import xcj.app.appsets.ui.compose.conversation.ConversationOverviewSimpleItemComponent
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
-import xcj.app.appsets.ui.compose.custom_component.HorizontalOverscrollBox2
 import xcj.app.appsets.ui.compose.custom_component.ShowNavBar
-import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
 import xcj.app.appsets.ui.compose.outside.ScreensList
 import xcj.app.appsets.ui.model.page_state.SearchPageUIState
 import xcj.app.appsets.ui.model.state.SearchResult
+import xcj.app.appsets.usecase.ConversationUseCase
 import xcj.app.compose_share.components.DesignTextField
 import xcj.app.compose_share.components.HAZE_KEY_OF_PAGE
+import xcj.app.compose_share.components.HorizontalOverscrollBox2
 import xcj.app.compose_share.components.LocalHazedStateMap
+import xcj.app.compose_share.components.VerticalOverscrollBox
 import xcj.app.compose_share.modifier.hazeEffectIfAvailable
 import xcj.app.compose_share.modifier.hazeSourceIfAvailable
 import xcj.app.compose_share.modifier.rememberHazeStateIfAvailable
-import xcj.app.starter.android.util.PurpleLogger
 import java.util.Locale
 
 private const val TAG = "SearchPage"

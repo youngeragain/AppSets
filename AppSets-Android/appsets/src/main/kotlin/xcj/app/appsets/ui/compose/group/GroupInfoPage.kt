@@ -40,12 +40,12 @@ import xcj.app.appsets.server.model.GroupInfo
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.DesignBackButton
 import xcj.app.appsets.ui.compose.custom_component.HideNavBar
-import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
 import xcj.app.appsets.ui.compose.theme.ExtraLarge2
 import xcj.app.appsets.ui.model.page_state.GroupInfoPageUIState
 import xcj.app.appsets.usecase.RelationsUseCase
 import xcj.app.compose_share.components.BackActionTopBar
 import xcj.app.compose_share.components.StatusBarWithTopActionBarSpacer
+import xcj.app.compose_share.components.VerticalOverscrollBox
 
 @Preview(showBackground = true)
 @Composable

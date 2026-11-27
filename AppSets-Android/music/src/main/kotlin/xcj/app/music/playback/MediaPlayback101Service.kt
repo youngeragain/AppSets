@@ -1,4 +1,4 @@
-package xcj.app.appsets.service
+package xcj.app.music.playback
 
 import android.annotation.SuppressLint
 import android.app.PendingIntent
@@ -27,11 +27,19 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import xcj.app.appsets.ui.compose.main.MainActivity
 import xcj.app.starter.android.util.PurpleLogger
 
 @SuppressLint("UnsafeOptInUsageError")
 class MediaPlayback101Service : MediaLibraryService() {
+
+    /**
+     * Resolve the app launch intent without depending on the app module's
+     * concrete Activity class.
+     */
+    private fun appLaunchIntent(): Intent {
+        return packageManager.getLaunchIntentForPackage(packageName)
+            ?: Intent(Intent.ACTION_MAIN).setPackage(packageName)
+    }
 
     /**
      * Read embedded title/artist/artwork for local audio so the player UI can
@@ -257,7 +265,7 @@ class MediaPlayback101Service : MediaLibraryService() {
         override fun onForegroundServiceStartNotAllowedException() {
             val pendingIntent =
                 TaskStackBuilder.create(this@MediaPlayback101Service).run {
-                    addNextIntent(Intent(this@MediaPlayback101Service, MainActivity::class.java))
+                    addNextIntent(appLaunchIntent())
                     getPendingIntent(
                         0,
                         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -267,10 +275,10 @@ class MediaPlayback101Service : MediaLibraryService() {
                 NotificationCompat.Builder(this@MediaPlayback101Service, CHANNEL_ID)
                     .setContentIntent(pendingIntent)
                     .setSmallIcon(xcj.app.compose_share.R.drawable.ic_appsets_44)
-                    .setContentTitle(getString(xcj.app.appsets.R.string.notification_content_title))
+                    .setContentTitle(getString(xcj.app.music.R.string.notification_content_title))
                     .setStyle(
                         NotificationCompat.BigTextStyle()
-                            .bigText(getString(xcj.app.appsets.R.string.notification_content_text))
+                            .bigText(getString(xcj.app.music.R.string.notification_content_text))
                     )
                     .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                     .setAutoCancel(true)
@@ -337,14 +345,14 @@ class MediaPlayback101Service : MediaLibraryService() {
         return PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            appLaunchIntent(),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
     }
 
     private fun getBackStackedActivity(): PendingIntent {
         return TaskStackBuilder.create(this).run {
-            addNextIntent(Intent(this@MediaPlayback101Service, MainActivity::class.java))
+            addNextIntent(appLaunchIntent())
             getPendingIntent(0, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
     }

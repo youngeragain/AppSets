@@ -78,18 +78,6 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
-        <service
-            android:name=".service.MediaPlayback101Service"
-            android:foregroundServiceType="mediaPlayback"
-            android:enabled="true"
-            android:exported="true"
-            tools:ignore="ExportedService">
-            <intent-filter>
-                <action android:name="androidx.media3.session.MediaSessionService" />
-                <action android:name="android.media.browse.MediaBrowserService" />
-            </intent-filter>
-        </service>
-
         <provider
             android:name=".provider.SliceProvider"
             android:authorities="xcj.app.appsets.provider"

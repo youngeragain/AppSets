@@ -50,14 +50,14 @@ import xcj.app.appsets.im.Session
 import xcj.app.appsets.ui.compose.LocalUseCaseOfConversation
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.HideNavBar
-import xcj.app.appsets.ui.compose.custom_component.HorizontalOverscrollBox2
-import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
 import xcj.app.appsets.ui.compose.settings.SettingsGroup
 import xcj.app.appsets.ui.compose.theme.ExtraLarge2
 import xcj.app.compose_share.components.BackActionTopBar
 import xcj.app.compose_share.components.DesignTextField
+import xcj.app.compose_share.components.HorizontalOverscrollBox2
 import xcj.app.compose_share.components.LiquidGlassDialog
 import xcj.app.compose_share.components.StatusBarWithTopActionBarSpacer
+import xcj.app.compose_share.components.VerticalOverscrollBox
 
 /**
  * Avatar options offered for an agent. They are the logo set used by the model market.

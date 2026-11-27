@@ -69,22 +69,22 @@ import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
 import xcj.app.appsets.im.Bio
 import xcj.app.appsets.ui.compose.LocalUseCaseOfConversation
-import xcj.app.appsets.ui.compose.LocalUseCaseOfMediaRemoteExo
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNavigation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfScreen
 import xcj.app.appsets.ui.compose.PageRouteNames
-import xcj.app.appsets.ui.compose.custom_component.HorizontalOverscrollBox2
 import xcj.app.appsets.ui.compose.custom_component.ImageButtonComponent
 import xcj.app.appsets.ui.compose.search.NavigationSearchBar
 import xcj.app.appsets.ui.compose.search.NavigationSearchBarUsersSpace
 import xcj.app.appsets.ui.model.TabAction
 import xcj.app.appsets.ui.model.TabItem
-import xcj.app.appsets.usecase.MediaRemoteExoUseCase
 import xcj.app.appsets.usecase.NavigationUseCase
 import xcj.app.compose_share.components.DesignHDivider
 import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
+import xcj.app.compose_share.components.HorizontalOverscrollBox2
 import xcj.app.compose_share.components.rememberHazeStateOf
 import xcj.app.compose_share.modifier.hazeEffectIfAvailable
+import xcj.app.music.LocalUseCaseOfMediaRemoteExo
+import xcj.app.music.playback.MediaRemoteExoUseCase
 import kotlin.math.roundToInt
 
 private const val TAG = "NavigationBar"

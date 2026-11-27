@@ -13,7 +13,6 @@ import xcj.app.appsets.ui.compose.LocalNavControllers
 import xcj.app.appsets.ui.compose.LocalUseCaseOfConversation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfGroupInfo
 import xcj.app.appsets.ui.compose.LocalUseCaseOfMediaAudioRecorder
-import xcj.app.appsets.ui.compose.LocalUseCaseOfMediaRemoteExo
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNavigation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNowSpaceContent
 import xcj.app.appsets.ui.compose.LocalUseCaseOfScreen
@@ -29,6 +28,7 @@ import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
 import xcj.app.compose_share.components.LocalHazedStateMap
 import xcj.app.compose_share.components.LocalVisibilityComposeStateProvider
 import xcj.app.compose_share.modifier.rememberHazeStateIfAvailable
+import xcj.app.music.LocalUseCaseOfMediaRemoteExo
 
 @Composable
 fun ImBubblePage() {

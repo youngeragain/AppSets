@@ -54,12 +54,11 @@ import xcj.app.appsets.ui.compose.LocalUseCaseOfNavigation
 import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.ShowNavBar
-import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
 import xcj.app.appsets.ui.compose.main.KEY_MAIN_NAVI_CONTROLLER
 import xcj.app.appsets.ui.compose.theme.extShapes
 import xcj.app.appsets.ui.model.page_state.AppCenterPageUIState
+import xcj.app.compose_share.components.VerticalOverscrollBox
 import xcj.app.compose_share.components.statusBarWithTopActionBarPaddingValues
-import xcj.app.starter.android.util.PurpleLogger
 
 private const val TAG = "AppsCenterPage"
 

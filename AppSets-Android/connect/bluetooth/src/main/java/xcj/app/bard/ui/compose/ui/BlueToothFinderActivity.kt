@@ -67,12 +67,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import xcj.app.bard.ui.compose.theme.BardTheme
 import xcj.app.bard.wlan.BluetoothController
 import xcj.app.bard.wlan.BluetoothDeviceDomain
 import xcj.app.bard.wlan.BluetoothMessage
 import xcj.app.bard.wlan.BluetoothUiState
 import xcj.app.bard.wlan.ConnectionState
-import xcj.app.bard.ui.compose.theme.BardTheme
+import xcj.app.compose_share.components.LiquidGlassDialog
 import java.io.File
 import java.util.Locale
 
@@ -1234,5 +1235,5 @@ fun BluetoothDeviceItem(
             }
         }
     }
-}import xcj.app.compose_share.components.LiquidGlassDialog
+}
 

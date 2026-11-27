@@ -20,7 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.delay
-import xcj.app.appsets.ui.compose.LocalUseCaseOfMediaRemoteExo
+import xcj.app.music.LocalUseCaseOfMediaRemoteExo
 import xcj.app.appsets.ui.compose.custom_component.HideNavBarWhenOnLaunch
 import xcj.app.appsets.ui.compose.start.ComponentAudioPlayerDefaultActionButtons
 import xcj.app.appsets.ui.compose.start.ComponentAudioPlayerMiniCardContent

@@ -122,7 +122,7 @@ import xcj.app.appsets.ui.compose.camera.CameraComponents
 import xcj.app.appsets.ui.compose.content_selection.ContentSelectionResult.RichMediaContentSelectionResult
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.LoadMoreHandler
-import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox2
+import xcj.app.compose_share.components.VerticalOverscrollBox2
 import xcj.app.starter.android.ActivityThemeInterface
 import xcj.app.starter.android.SystemContentSelectionCallback
 import xcj.app.starter.android.ktx.asComponentActivityOrNull

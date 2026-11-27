@@ -1,4 +1,4 @@
-package xcj.app.appsets.ui.compose.media.music
+package xcj.app.music.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -38,9 +38,9 @@ fun AudioPlayPauseButton(
 ) {
     val description = stringResource(
         if (isPlaying) {
-            xcj.app.appsets.R.string.pause
+            xcj.app.music.R.string.pause
         } else {
-            xcj.app.appsets.R.string.play
+            xcj.app.music.R.string.play
         }
     )
     Box(

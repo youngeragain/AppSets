@@ -1,4 +1,4 @@
-package xcj.app.appsets.ui.compose.media.music
+package xcj.app.music.ui
 
 import android.Manifest
 import android.content.ContentUris
@@ -72,14 +72,11 @@ import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import xcj.app.appsets.im.model.CommonURIJson
-import xcj.app.appsets.ui.compose.LocalUseCaseOfMediaRemoteExo
-import xcj.app.appsets.ui.compose.LocalUseCaseOfNowSpaceContent
-import xcj.app.appsets.ui.compose.custom_component.AnyImage
-import xcj.app.appsets.ui.compose.custom_component.ShowNavBar
-import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
-import xcj.app.appsets.ui.model.state.NowSpaceContent
-import xcj.app.appsets.usecase.MediaRemoteExoUseCase
+import xcj.app.music.LocalUseCaseOfMediaRemoteExo
+import xcj.app.compose_share.components.LocalAudioNowSpaceContentSink
+import xcj.app.compose_share.components.VerticalOverscrollBox
+import xcj.app.music.playback.AudioSource
+import xcj.app.music.playback.MediaRemoteExoUseCase
 import xcj.app.starter.android.util.UriProvider
 
 private data class LocalAudioTrack(
@@ -99,7 +96,7 @@ fun MusicLibraryPage(
     ShowNavBar()
     val context = LocalContext.current
     val mediaRemoteExoUseCase = LocalUseCaseOfMediaRemoteExo.current
-    val nowSpaceContentUseCase = LocalUseCaseOfNowSpaceContent.current
+    val audioNowSpaceContentSink = LocalAudioNowSpaceContentSink.current
     val audioPlayerState by mediaRemoteExoUseCase.audioPlayerState
     val colorScheme = MaterialTheme.colorScheme
 
@@ -150,16 +147,12 @@ fun MusicLibraryPage(
 
     val playTrack: (LocalAudioTrack) -> Unit = { track ->
         val uriString = track.uri.toString()
-        nowSpaceContentUseCase.setAudioPlayerContent(
-            NowSpaceContent.AudioPlayer(
-                uriProvider = UriProvider.fromUri(track.uri)
-            )
-        )
+        audioNowSpaceContentSink?.setAudioContent(uriString)
         mediaRemoteExoUseCase.playOrPauseAudio(
             context,
-            CommonURIJson(
-                bioId = uriString,
-                bioName = track.title,
+            AudioSource(
+                id = uriString,
+                name = track.title,
                 uri = uriString
             )
         )
@@ -257,7 +250,7 @@ fun MusicLibraryPage(
 
                 item {
                     Text(
-                        text = stringResource(xcj.app.appsets.R.string.local_music),
+                        text = stringResource(xcj.app.music.R.string.local_music),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 16.dp)
@@ -407,14 +400,14 @@ private fun MusicLibraryHero(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(xcj.app.appsets.R.string.music_library),
+                    text = stringResource(xcj.app.music.R.string.music_library),
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold
                 )
                 if (count != null) {
                     Text(
                         text = stringResource(
-                            xcj.app.appsets.R.string.songs_count,
+                            xcj.app.music.R.string.songs_count,
                             count
                         ),
                         style = MaterialTheme.typography.bodySmall,
@@ -449,7 +442,7 @@ private fun MusicLibraryHero(
                             xcj.app.compose_share.R.drawable.ic_round_refresh_24
                         ),
                         contentDescription = stringResource(
-                            xcj.app.appsets.R.string.refresh
+                            xcj.app.music.R.string.refresh
                         ),
                         tint = colorScheme.onSurfaceVariant
                     )
@@ -468,10 +461,10 @@ private fun NowPlayingCard(
     val audioPlayerState by mediaRemoteExoUseCase.audioPlayerState
     val colorScheme = MaterialTheme.colorScheme
     val title = audioPlayerState.title.ifBlank {
-        stringResource(xcj.app.appsets.R.string.audio)
+        stringResource(xcj.app.music.R.string.audio)
     }
     val artist = audioPlayerState.art.ifBlank {
-        stringResource(xcj.app.appsets.R.string.unknown_artist)
+        stringResource(xcj.app.music.R.string.unknown_artist)
     }
 
     Row(
@@ -501,7 +494,7 @@ private fun NowPlayingCard(
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(xcj.app.appsets.R.string.now_playing),
+                text = stringResource(xcj.app.music.R.string.now_playing),
                 style = MaterialTheme.typography.labelSmall,
                 color = colorScheme.onSurfaceVariant
             )
@@ -596,7 +589,7 @@ private fun TrackRow(
                 text = listOfNotNull(track.artist, track.album)
                     .filter { it.isNotBlank() }
                     .joinToString(" · ")
-                    .ifBlank { stringResource(xcj.app.appsets.R.string.unknown_artist) },
+                    .ifBlank { stringResource(xcj.app.music.R.string.unknown_artist) },
                 style = MaterialTheme.typography.bodySmall,
                 color = colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -631,13 +624,13 @@ private fun PermissionCard(
             .padding(18.dp)
     ) {
         Text(
-            text = stringResource(xcj.app.appsets.R.string.audio_permission_denied),
+            text = stringResource(xcj.app.music.R.string.audio_permission_denied),
             style = MaterialTheme.typography.bodyMedium,
             color = colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(12.dp))
         Button(onClick = onRequestPermission) {
-            Text(text = stringResource(xcj.app.appsets.R.string.grant_audio_permission))
+            Text(text = stringResource(xcj.app.music.R.string.grant_audio_permission))
         }
     }
 }
@@ -654,13 +647,13 @@ private fun EmptyLibraryCard(onRefresh: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = stringResource(xcj.app.appsets.R.string.no_local_music),
+            text = stringResource(xcj.app.music.R.string.no_local_music),
             style = MaterialTheme.typography.bodyMedium,
             color = colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(8.dp))
         Button(onClick = onRefresh) {
-            Text(text = stringResource(xcj.app.appsets.R.string.refresh))
+            Text(text = stringResource(xcj.app.music.R.string.refresh))
         }
     }
 }

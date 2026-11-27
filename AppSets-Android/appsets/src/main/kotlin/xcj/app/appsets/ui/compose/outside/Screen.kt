@@ -61,8 +61,8 @@ import xcj.app.appsets.server.model.ScreenInfo
 import xcj.app.appsets.server.model.ScreenMediaFileUrl
 import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
-import xcj.app.appsets.ui.compose.custom_component.HorizontalOverscrollBox
 import xcj.app.appsets.util.saveComposeNodeAsBitmap
+import xcj.app.compose_share.components.HorizontalOverscrollBox
 import xcj.app.starter.android.util.PurpleLogger
 
 private const val TAG = "Screen"

@@ -295,7 +295,7 @@ validation build after the model keep rules are migrated.
 :appsets:testDevDebugUnitTest  BUILD SUCCESSFUL（QR decode unit test passed）
 :share:testDebugUnitTest       BUILD SUCCESSFUL（7 tests, 0 failures）
 :app:assembleDevDebug          BUILD SUCCESSFUL
-:app:assembleFullRelease       BUILD SUCCESSFUL（6,503,223 bytes）
+:app:assembleFullRelease       BUILD SUCCESSFUL（6,503,485 bytes）
 ```
 
 The release APK is unsigned because `keystore.properties` is not present. For

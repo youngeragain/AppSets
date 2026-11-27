@@ -1,8 +1,7 @@
 package xcj.app.appsets.ui.model
 
 import androidx.compose.runtime.Composable
-import xcj.app.appsets.ui.compose.LocalUseCaseOfMediaRemoteExo
-import xcj.app.appsets.ui.model.state.SpotLight
+import xcj.app.music.LocalUseCaseOfMediaRemoteExo
 import java.util.UUID
 
 sealed interface TabAction {
@@ -72,7 +71,6 @@ sealed interface TabItem {
         override val actions: MutableList<TabAction>? = null,
         override val tabId: UUID = UUID.randomUUID(),
         override var isVisible: Boolean = true,
-        val playbackItem: SpotLight.AudioPlayer? = null,
     ) : TabItem {
         @Composable
         override fun isShow(): Boolean {

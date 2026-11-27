@@ -10,6 +10,7 @@ data class DesignProjectInfo(val name: String, val enable: Boolean = true, val i
                 DesignProjectInfo(":app", enable = true, isLib = false),
                 DesignProjectInfo(":starter", enable = true),
                 DesignProjectInfo(":appsets", enable = true),
+                DesignProjectInfo(":music", enable = true),
                 DesignProjectInfo(":io", enable = true),
                 DesignProjectInfo(":compose_share", enable = true),
                 DesignProjectInfo(":launcher", enable = true),

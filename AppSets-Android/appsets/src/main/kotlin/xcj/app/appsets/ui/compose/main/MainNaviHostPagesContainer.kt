@@ -10,7 +10,6 @@ import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -29,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -41,7 +41,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -76,6 +75,7 @@ import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import me.saket.telephoto.zoomable.rememberZoomableState
 import me.saket.telephoto.zoomable.zoomable
@@ -83,8 +83,8 @@ import xcj.app.appsets.account.LocalAccountManager
 import xcj.app.appsets.constants.Constants
 import xcj.app.appsets.im.Bio
 import xcj.app.appsets.im.GenerativeAISessions
-import xcj.app.appsets.im.IMObj
 import xcj.app.appsets.im.IMMessageDesignType
+import xcj.app.appsets.im.IMObj
 import xcj.app.appsets.im.MessageFromInfo
 import xcj.app.appsets.im.MessageToInfo
 import xcj.app.appsets.im.Session
@@ -114,7 +114,6 @@ import xcj.app.appsets.ui.compose.LocalUseCaseOfAppCreation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfApps
 import xcj.app.appsets.ui.compose.LocalUseCaseOfConversation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfGroupInfo
-import xcj.app.appsets.ui.compose.LocalUseCaseOfMediaRemoteExo
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNavigation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNowSpaceContent
 import xcj.app.appsets.ui.compose.LocalUseCaseOfQRCode
@@ -125,7 +124,6 @@ import xcj.app.appsets.ui.compose.LocalUseCaseOfSystem
 import xcj.app.appsets.ui.compose.LocalUseCaseOfUserInfo
 import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.apps.AppDetailsPage
-import xcj.app.appsets.ui.compose.media.music.MusicLibraryPage
 import xcj.app.appsets.ui.compose.apps.AppsCenterPage
 import xcj.app.appsets.ui.compose.apps.CreateAppPage
 import xcj.app.appsets.ui.compose.apps.DownloadBottomSheetContent
@@ -138,6 +136,7 @@ import xcj.app.appsets.ui.compose.apps.tools.ToolIntentCallerPage
 import xcj.app.appsets.ui.compose.apps.tools.ToolStartPage
 import xcj.app.appsets.ui.compose.apps.tools.ToolWeatherPage
 import xcj.app.appsets.ui.compose.camera.DesignCameraActivity
+import xcj.app.appsets.ui.compose.cli.CliPage
 import xcj.app.appsets.ui.compose.compose_extensions.composableIf
 import xcj.app.appsets.ui.compose.content_selection.ContentSelectionPromptSheetContent
 import xcj.app.appsets.ui.compose.content_selection.ContentSelectionRequest
@@ -146,11 +145,10 @@ import xcj.app.appsets.ui.compose.content_selection.defaultAllSelectionTypeParam
 import xcj.app.appsets.ui.compose.content_selection.defaultImageSelectionTypeParam
 import xcj.app.appsets.ui.compose.content_selection.defaultMediaSelectionTypeParam
 import xcj.app.appsets.ui.compose.conversation.ConversationDetailsMoreInfoSheetContent
-import xcj.app.appsets.ui.compose.cli.CliPage
 import xcj.app.appsets.ui.compose.conversation.ConversationDetailsPage
-import xcj.app.appsets.ui.compose.conversation.agent.AgentSettingsPage
 import xcj.app.appsets.ui.compose.conversation.ConversationOverviewPage
 import xcj.app.appsets.ui.compose.conversation.IMBubbleActivity
+import xcj.app.appsets.ui.compose.conversation.agent.AgentSettingsPage
 import xcj.app.appsets.ui.compose.conversation.ai_model.AIGCMarketPage
 import xcj.app.appsets.ui.compose.conversation.ai_model.AIModelDetailPage
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
@@ -159,7 +157,6 @@ import xcj.app.appsets.ui.compose.group.GroupInfoPage
 import xcj.app.appsets.ui.compose.login.LoginInterceptorPage
 import xcj.app.appsets.ui.compose.login.LoginPage
 import xcj.app.appsets.ui.compose.login.SignUpPage
-import xcj.app.appsets.ui.compose.media.music.AudioPlaybackPage
 import xcj.app.appsets.ui.compose.media.video.single.MediaPlaybackActivity
 import xcj.app.appsets.ui.compose.outside.CreateScreenPage
 import xcj.app.appsets.ui.compose.outside.OutSidePage
@@ -189,7 +186,6 @@ import xcj.app.appsets.ui.model.state.NowSpaceContent
 import xcj.app.appsets.ui.viewmodel.MainViewModel
 import xcj.app.appsets.usecase.AppsUseCase
 import xcj.app.appsets.usecase.ConversationUseCase
-import xcj.app.appsets.usecase.MediaRemoteExoUseCase
 import xcj.app.appsets.usecase.NowSpaceContentUseCase
 import xcj.app.appsets.usecase.SystemUseCase
 import xcj.app.appsets.util.BundleDefaults
@@ -198,16 +194,16 @@ import xcj.app.appsets.util.compose_state.RuntimeSingleStateUpdater
 import xcj.app.appsets.util.ktx.toast
 import xcj.app.compose_share.components.BottomSheetVisibilityComposeState
 import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
-import xcj.app.compose_share.components.HAZE_KEY_OF_PAGE
-import xcj.app.compose_share.components.LocalHazedStateMap
-import xcj.app.compose_share.components.rememberHazeStateOf
 import xcj.app.compose_share.components.LocalVisibilityComposeStateProvider
 import xcj.app.compose_share.components.ProgressiveVisibilityComposeState
 import xcj.app.compose_share.components.VisibilityComposeStateProvider
+import xcj.app.compose_share.components.rememberHazeStateOf
 import xcj.app.compose_share.modifier.hazeSourceIfAvailable
 import xcj.app.compose_share.ui.viewmodel.VisibilityComposeStateViewModel.Companion.bottomSheetState
 import xcj.app.compose_share.ui.viewmodel.VisibilityComposeStateViewModel.Companion.immerseContentState
 import xcj.app.io.components.LocalFileIO
+import xcj.app.music.LocalUseCaseOfMediaRemoteExo
+import xcj.app.music.playback.MediaRemoteExoUseCase
 import xcj.app.starter.android.ktx.startWithHttpSchema
 import xcj.app.starter.android.ui.base.platform.DesignComponentActivity
 import xcj.app.starter.android.ui.model.PlatformPermissionsUsage
@@ -224,6 +220,7 @@ import xcj.app.starter.test.LocalPurple
 import xcj.app.starter.test.LocalPurpleEventPublisher
 import xcj.app.starter.test.NaviHostParams
 import java.util.UUID
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val TAG = "MainNaviHostPagesContainer"
 
@@ -279,19 +276,6 @@ fun MainNaviHostPagesContainer(
                             conversationUseCase,
                             application
                         )
-                    }
-                )
-            }
-
-            composableIf(
-                test = {
-                    hostContextName == MainActivity.TAG || hostContextName == IMBubbleActivity.TAG
-                },
-                route = PageRouteNames.MusicLibraryPage
-            ) {
-                MusicLibraryPage(
-                    onOpenAudioPlayer = {
-                        navController.navigate(PageRouteNames.AudioPlaybackPage)
                     }
                 )
             }
@@ -1219,17 +1203,6 @@ fun MainNaviHostPagesContainer(
 
             composableIf(
                 test = {
-                    hostContextName == MainActivity.TAG
-                },
-                route = PageRouteNames.AudioPlaybackPage
-            ) {
-                AudioPlaybackPage(
-                    onBackClick = navController::navigateUp
-                )
-            }
-
-            composableIf(
-                test = {
                     hostContextName == MainActivity.TAG || hostContextName == IMBubbleActivity.TAG
                 },
                 route = PageRouteNames.SearchPage,
@@ -1719,7 +1692,7 @@ suspend fun publishComposeNaviHostFormedEvent(
 ) {
     PurpleLogger.current.d(TAG, "publishComposeNaviHostFormedEvent")
     try {
-        withTimeoutOrNull(5_000L) {
+        withTimeoutOrNull(5_000L.milliseconds) {
             LocalPurple.current.awaitReady()
         }
     } catch (cancellationException: CancellationException) {
@@ -1767,12 +1740,35 @@ fun DesignNaviHostIf(
     if (!test()) {
         return
     }
-    val rememberCoroutineScope = rememberCoroutineScope()
-    Box {
-        NavHost(
-            modifier = modifier,
-            navController = navController,
-            startDestination = startDestination,
+    // Module pages are registered through ComposeEvent. The event must be
+    // dispatched before the NavHost graph is built, otherwise destinations
+    // registered by feature modules are missing from the graph. Purple loads
+    // module definitions asynchronously, so wait for readiness before composing
+    // the host and publish the event synchronously inside the graph builder.
+    val purple = LocalPurple.current
+    var purpleReady by remember { mutableStateOf(purple.isReady) }
+    LaunchedEffect(purple) {
+        if (!purpleReady) {
+            withTimeoutOrNull(5_000L.milliseconds) { purple.awaitReady() }
+            purpleReady = true
+        }
+    }
+    if (!purpleReady) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            androidx.compose.material3.CircularProgressIndicator(
+                modifier = Modifier.size(28.dp),
+                strokeWidth = 2.dp
+            )
+        }
+        return
+    }
+    if (test()) {
+        val rememberCoroutineScope = rememberCoroutineScope()
+        Box {
+            NavHost(
+                modifier = modifier,
+                navController = navController,
+                startDestination = startDestination,
             // Only the incoming page is scaled; the outgoing page just fades.
             // Scaling a large page while the nav bar morphs forced the whole
             // scene through an extra offscreen pass and caused visible stutter.
@@ -1806,13 +1802,24 @@ fun DesignNaviHostIf(
             },
             contentAlignment = Alignment.TopCenter,
             builder = {
-                rememberCoroutineScope.launch {
-                    publishComposeNaviHostFormedEvent(navController, this@NavHost)
+                if (purple.isReady) {
+                    // All module definitions are loaded, so the listeners only
+                    // register destinations and never actually suspend.
+                    runBlocking {
+                        publishComposeNaviHostFormedEvent(navController, this@NavHost)
+                    }
+                } else {
+                    // Initialization timed out; fall back to the asynchronous
+                    // path instead of blocking the main thread.
+                    rememberCoroutineScope.launch {
+                        publishComposeNaviHostFormedEvent(navController, this@NavHost)
+                    }
                 }
                 builder()
             },
-        )
-        NaviHostBackHandlerInterceptor(navController)
+            )
+            NaviHostBackHandlerInterceptor(navController)
+        }
     }
 }
 
@@ -2196,7 +2203,14 @@ fun navigateAudioPlayback(
         "",
         uri.toString()
     )
-    mediaRemoteExoUseCase.playOrPauseAudio(context, commonURIJson)
+    mediaRemoteExoUseCase.playOrPauseAudio(
+        context,
+        xcj.app.music.playback.AudioSource(
+            commonURIJson.bioId,
+            commonURIJson.bioName,
+            commonURIJson.uri
+        )
+    )
 }
 
 fun navigateToVideoPlaybackActivity(context: Context, playbackContent: Any) {
@@ -2369,7 +2383,14 @@ private fun handleImMessageContentClick(
             nowSpaceContentUseCase.setAudioPlayerContent(
                 NowSpaceContent.AudioPlayer(uriProvider = UriProvider.fromUri(uri))
             )
-            mediaRemoteExoUseCase.playOrPauseAudio(context, commonURIJson)
+            mediaRemoteExoUseCase.playOrPauseAudio(
+                context,
+                xcj.app.music.playback.AudioSource(
+                    commonURIJson.bioId,
+                    commonURIJson.bioName,
+                    commonURIJson.uri
+                )
+            )
         }
 
         is VoiceMessage -> {
@@ -2383,7 +2404,14 @@ private fun handleImMessageContentClick(
             nowSpaceContentUseCase.setAudioPlayerContent(
                 NowSpaceContent.AudioPlayer(uriProvider = UriProvider.fromUri(uri))
             )
-            mediaRemoteExoUseCase.playOrPauseAudio(context, commonURIJson)
+            mediaRemoteExoUseCase.playOrPauseAudio(
+                context,
+                xcj.app.music.playback.AudioSource(
+                    commonURIJson.bioId,
+                    commonURIJson.bioName,
+                    commonURIJson.uri
+                )
+            )
         }
 
         is VideoMessage -> {

@@ -127,6 +127,7 @@ dependencies {
     implementation(project(":starter"))
     implementation(project(":io"))
     implementation(project(":appsets"))
+    implementation(project(":music"))
     implementation(project(":compose_share"))
     implementation(project(":launcher"))
     implementation(project(":share"))

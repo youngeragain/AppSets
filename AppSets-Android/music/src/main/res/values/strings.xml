@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pause">Pause</string>
+    <string name="play">Play</string>
+    <string name="audio">Audio</string>
+    <string name="unknown_artist">Unknown artist</string>
+    <string name="lyrics">Lyrics</string>
+    <string name="no_lyrics">No lyrics available</string>
+    <string name="local_music">Local music</string>
+    <string name="music_library">Music library</string>
+    <string name="songs_count">%1$d songs</string>
+    <string name="refresh">Refresh</string>
+    <string name="now_playing">Now Playing</string>
+    <string name="audio_permission_denied">Audio access is required to show local music</string>
+    <string name="grant_audio_permission">Allow audio access</string>
+    <string name="no_local_music">No local music found</string>
+    <string name="notification_content_title">Playback cannot be resumed</string>
+    <string name="notification_content_text">Press on the play button on the media notification if it\n is still present, otherwise please open the app to start the playback and re-connect the session\n    to the controller</string>
+</resources>

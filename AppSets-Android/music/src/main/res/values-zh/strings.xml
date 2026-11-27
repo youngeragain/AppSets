@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pause">暂停</string>
+    <string name="play">播放</string>
+    <string name="audio">音频</string>
+    <string name="unknown_artist">未知艺术家</string>
+    <string name="lyrics">歌词</string>
+    <string name="no_lyrics">暂无歌词</string>
+    <string name="local_music">本地音乐</string>
+    <string name="music_library">音乐库</string>
+    <string name="songs_count">%1$d 首</string>
+    <string name="refresh">刷新</string>
+    <string name="now_playing">正在播放</string>
+    <string name="audio_permission_denied">需要音频访问权限才能显示本地音乐</string>
+    <string name="grant_audio_permission">允许访问音频</string>
+    <string name="no_local_music">没有找到本地音乐</string>
+    <string name="notification_content_title">Playback cannot be resumed</string>
+    <string name="notification_content_text">Press on the play button on the media notification if it\n is still present, otherwise please open the app to start the playback and re-connect the session\n    to the controller</string>
+</resources>

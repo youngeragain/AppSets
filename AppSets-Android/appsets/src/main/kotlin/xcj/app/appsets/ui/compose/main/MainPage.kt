@@ -38,13 +38,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import xcj.app.appsets.ui.compose.LocalNavControllers
 import xcj.app.appsets.ui.compose.LocalQuickStepContentHandlerRegistry
-import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.LocalUseCaseOfAppCreation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfApps
 import xcj.app.appsets.ui.compose.LocalUseCaseOfConversation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfGroupInfo
 import xcj.app.appsets.ui.compose.LocalUseCaseOfMediaAudioRecorder
-import xcj.app.appsets.ui.compose.LocalUseCaseOfMediaRemoteExo
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNavigation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNowSpaceContent
 import xcj.app.appsets.ui.compose.LocalUseCaseOfQRCode
@@ -53,22 +51,29 @@ import xcj.app.appsets.ui.compose.LocalUseCaseOfScreenPost
 import xcj.app.appsets.ui.compose.LocalUseCaseOfSearch
 import xcj.app.appsets.ui.compose.LocalUseCaseOfSystem
 import xcj.app.appsets.ui.compose.LocalUseCaseOfUserInfo
+import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.log.FloatingLogWindow
 import xcj.app.appsets.ui.compose.quickstep.QuickStepContentHandlerRegistry
 import xcj.app.appsets.ui.model.state.NowSpaceContent
 import xcj.app.appsets.ui.viewmodel.MainViewModel
+import xcj.app.compose_share.components.AudioNowSpaceContentSink
 import xcj.app.compose_share.components.BackStackMenuHandler
 import xcj.app.compose_share.components.BottomSheetContainer
 import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
+import xcj.app.compose_share.components.LocalAudioNowSpaceContentSink
 import xcj.app.compose_share.components.LocalBackStackMenuHandler
 import xcj.app.compose_share.components.LocalHazedStateMap
+import xcj.app.compose_share.components.LocalNavigationBarVisibleState
 import xcj.app.compose_share.components.LocalUseCaseOfComposeDynamic
 import xcj.app.compose_share.components.LocalVisibilityComposeStateProvider
 import xcj.app.compose_share.modifier.rememberHazeStateIfAvailable
 import xcj.app.compose_share.ui.viewmodel.VisibilityComposeStateViewModel.Companion.bottomSheetState
 import xcj.app.compose_share.ui.viewmodel.VisibilityComposeStateViewModel.Companion.immerseContentState
+import xcj.app.music.LocalUseCaseOfMediaRemoteExo
 import xcj.app.starter.android.util.PurpleLogger
+import xcj.app.starter.android.util.UriProvider
 import xcj.app.starter.test.LocalPurple
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val TAG = "MainPages"
 
@@ -180,6 +185,20 @@ fun MainPage() {
         LocalVisibilityComposeStateProvider provides viewModel,
         LocalQuickStepContentHandlerRegistry provides quickStepContentHandlerRegistry,
         LocalHazedStateMap provides hazeStateMap,
+        LocalNavigationBarVisibleState provides viewModel.navigationUseCase.barVisible,
+        LocalAudioNowSpaceContentSink provides remember {
+            object : AudioNowSpaceContentSink {
+                override fun setAudioContent(uriString: String) {
+                    viewModel.nowSpaceContentUseCase.setAudioPlayerContent(
+                        NowSpaceContent.AudioPlayer(
+                            uriProvider = UriProvider.fromUri(
+                                android.net.Uri.parse(uriString)
+                            )
+                        )
+                    )
+                }
+            }
+        },
         LocalBackStackMenuHandler provides backStackMenuHandler,
         LocalRecentSessionsMenuHandler provides recentSessionsMenuHandler
     ) {
@@ -243,7 +262,7 @@ private fun OnScaffoldLaunch() {
     }
     LaunchedEffect(Unit) {
         try {
-            withTimeoutOrNull(5_000L) {
+            withTimeoutOrNull(5_000L.milliseconds) {
                 LocalPurple.current.awaitReady()
             }
         } catch (cancellationException: CancellationException) {

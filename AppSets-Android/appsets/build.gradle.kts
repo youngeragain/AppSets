@@ -101,6 +101,7 @@ dependencies {
     implementation(project(":starter"))
     implementation(project(":io"))
     implementation(project(":compose_share"))
+    api(project(":music"))
 
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.livedata.ktx)

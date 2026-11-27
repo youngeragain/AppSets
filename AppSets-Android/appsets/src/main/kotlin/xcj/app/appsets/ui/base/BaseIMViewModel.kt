@@ -21,7 +21,6 @@ import xcj.app.appsets.ui.compose.content_selection.ContentSelectionResult
 import xcj.app.appsets.usecase.ConversationUseCase
 import xcj.app.appsets.usecase.GroupInfoUseCase
 import xcj.app.appsets.usecase.MediaAudioRecorderUseCase
-import xcj.app.appsets.usecase.MediaRemoteExoUseCase
 import xcj.app.appsets.usecase.NowSpaceContentUseCase
 import xcj.app.appsets.usecase.ScreenUseCase
 import xcj.app.appsets.usecase.SystemUseCase
@@ -29,6 +28,7 @@ import xcj.app.appsets.usecase.ThirdPartUseCase
 import xcj.app.appsets.usecase.UserInfoUseCase
 import xcj.app.appsets.worker.LastSyncWorker
 import xcj.app.compose_share.ui.viewmodel.VisibilityComposeStateViewModel
+import xcj.app.music.playback.MediaRemoteExoUseCase
 import xcj.app.starter.android.util.LocalMessenger
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.starter.test.AndroidContexts
@@ -63,9 +63,7 @@ abstract class BaseIMViewModel : VisibilityComposeStateViewModel() {
     )
     val conversationUseCase: ConversationUseCase = ConversationUseCase.getInstance()
 
-    val mediaRemoteExoUseCase: MediaRemoteExoUseCase = MediaRemoteExoUseCase(
-        AppSetsRepository.getInstance()
-    )
+    val mediaRemoteExoUseCase: MediaRemoteExoUseCase = MediaRemoteExoUseCase()
     val mediaAudioRecorderUseCase: MediaAudioRecorderUseCase = MediaAudioRecorderUseCase()
 
     init {

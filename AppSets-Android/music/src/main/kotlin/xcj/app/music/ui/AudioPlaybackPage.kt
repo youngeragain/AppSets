@@ -1,4 +1,4 @@
-package xcj.app.appsets.ui.compose.media.music
+package xcj.app.music.ui
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -72,8 +72,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaMetadata
-import xcj.app.appsets.ui.compose.LocalUseCaseOfMediaRemoteExo
-import xcj.app.appsets.ui.compose.custom_component.HideNavBar
+import xcj.app.music.LocalUseCaseOfMediaRemoteExo
 
 /**
  * Immersive full-screen audio player.
@@ -103,10 +102,10 @@ fun AudioPlaybackPage(
 
     val metadata = audioPlayerState.mediaMetadata
     val title = audioPlayerState.title.ifBlank {
-        stringResource(xcj.app.appsets.R.string.audio)
+        stringResource(xcj.app.music.R.string.audio)
     }
     val artist = audioPlayerState.art.ifBlank {
-        stringResource(xcj.app.appsets.R.string.unknown_artist)
+        stringResource(xcj.app.music.R.string.unknown_artist)
     }
     val lyrics = remember(metadata) {
         extractLyrics(metadata)
@@ -355,7 +354,7 @@ fun AudioPlaybackPage(
                                     ) {
                                         Text(
                                             text = stringResource(
-                                                xcj.app.appsets.R.string.lyrics
+                                                xcj.app.music.R.string.lyrics
                                             )
                                         )
                                     }
@@ -488,7 +487,7 @@ private fun LyricsForeground(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = stringResource(xcj.app.appsets.R.string.lyrics),
+            text = stringResource(xcj.app.music.R.string.lyrics),
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             color = colorScheme.onSurfaceVariant
@@ -496,7 +495,7 @@ private fun LyricsForeground(
         Spacer(modifier = Modifier.height(16.dp))
         Text(
             modifier = Modifier.fillMaxWidth(),
-            text = lyrics ?: stringResource(xcj.app.appsets.R.string.no_lyrics),
+            text = lyrics ?: stringResource(xcj.app.music.R.string.no_lyrics),
             style = MaterialTheme.typography.bodyLarge.copy(
                 fontSize = 18.sp,
                 lineHeight = 32.sp

@@ -7,7 +7,7 @@ import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import xcj.app.appsets.service.IMService
-import xcj.app.appsets.service.MediaPlayback101Service
+import xcj.app.music.playback.MediaPlayback101Service
 
 
 object NotificationChannels {

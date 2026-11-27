@@ -68,31 +68,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.navigation.NavController
-
 import xcj.app.appsets.im.message.SystemMessage
 import xcj.app.appsets.im.model.FriendRequestJson
 import xcj.app.appsets.im.model.GroupRequestJson
 import xcj.app.appsets.ui.compose.LocalNavControllers
 import xcj.app.appsets.ui.compose.LocalUseCaseOfConversation
-import xcj.app.appsets.ui.compose.LocalUseCaseOfMediaRemoteExo
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNavigation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNowSpaceContent
 import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.compose_extensions.AnimatedContentIf
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.preview_tooling.DesignPreviewCompositionLocalProvider
-import xcj.app.appsets.ui.compose.media.music.AudioArtwork
-import xcj.app.appsets.ui.compose.media.music.AudioPlayPauseButton
 import xcj.app.appsets.ui.model.state.NowSpaceContent
 import xcj.app.appsets.usecase.ConversationUseCase
 import xcj.app.appsets.usecase.NowSpaceContentUseCase
 import xcj.app.appsets.usecase.SessionState
 import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
 import xcj.app.compose_share.components.backActionsBarHeightDp
-import xcj.app.compose_share.components.LocalHazedStateMap
 import xcj.app.compose_share.components.rememberHazeStateOf
 import xcj.app.compose_share.foundation_extension.ProjectPreviewWrapperProviderImpl
 import xcj.app.compose_share.modifier.hazeEffectIfAvailable
+import xcj.app.music.LocalUseCaseOfMediaRemoteExo
+import xcj.app.music.ui.AudioArtwork
+import xcj.app.music.ui.AudioPlayPauseButton
 import xcj.app.starter.android.ktx.startWithHttpSchema
 import xcj.app.starter.android.util.UriProvider
 
