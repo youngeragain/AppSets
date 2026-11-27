@@ -23,7 +23,11 @@ interface UserDao {
         password: String,
         canMultiOnline: Int,
         salt: String?,
-        hash: String?,
+        hash: String?
+    ): Int
+
+    fun addUserInfo(
+        uid: String,
         name: String,
         avatarUrl: String?,
         introduction: String?,
@@ -44,6 +48,8 @@ interface UserDao {
     fun updateUser(user: User): Int
 
     fun updateUserSaltHash(user: User): Int
+
+    fun updateUserPasswordAndHash(uid: String, password: String, salt: String?, hash: String): Int
 
     @Select("select count(1) from user_2022 where account = #{account}")
     fun isUserAccountExist(account: String): Boolean

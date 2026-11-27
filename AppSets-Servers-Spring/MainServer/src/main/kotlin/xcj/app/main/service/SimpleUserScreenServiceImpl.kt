@@ -14,8 +14,8 @@ import xcj.app.main.model.req.AddScreenReviewParams
 import xcj.app.main.model.req.AddUserScreenParams
 import xcj.app.main.model.req.AdminReviewScreenParams
 import xcj.app.main.model.req.DeleteUserScreenParams
+import xcj.app.main.model.res.ScreenReviewRes
 import xcj.app.main.model.res.UserScreenRes
-import xcj.app.main.model.table.mysql.ScreenReview
 import xcj.app.main.model.table.mysql.UserScreen
 import xcj.app.main.util.ContentCheckChainHolder
 import xcj.app.main.util.Helpers
@@ -34,7 +34,9 @@ class SimpleUserScreenServiceImpl(
     private val userDao: UserDao,
     private val userScreenCollectDao: UserScreenCollectDao,
     private val contentCheckChainHolder: ContentCheckChainHolder,
-    private val mediaContentDao: MediaContentDao
+    private val mediaContentDao: MediaContentDao,
+    private val screenMetricsService: ScreenMetricsService,
+    private val authorizationService: AuthorizationService
 ) : UserScreenService {
 
     companion object {
@@ -45,20 +47,18 @@ class SimpleUserScreenServiceImpl(
 
     private val listOps = redisTemplate.opsForList()
 
-    private val stringHashOps = redisTemplate.opsForHash<String, String>()
-
     private fun getUserScreenListByUid(
         uid: String,
         checkReviewResult: Boolean,
         page: Int?,
         pageSize: Int?
     ): DesignResponse<List<UserScreenRes>> {
-        val limit = (pageSize ?: 10)
-        val offset = ((page ?: 1) - 1) * limit
+        val limit = (pageSize ?: 10).coerceIn(1, 100)
+        val offset = (((page ?: 1).coerceAtLeast(1)) - 1) * limit
         val screenPageListByUidPaged =
             userScreenDao.getScreenResPageListByUidPaged(uid, checkReviewResult, true, limit, offset)
         updateScreensViewCount(screenPageListByUidPaged)
-        return DesignResponse(data = screenPageListByUidPaged)
+        return DesignResponse(data = screenPageListByUidPaged.map { it.publicAuthorView() })
     }
 
     override fun getUserScreenListByUid(
@@ -79,12 +79,12 @@ class SimpleUserScreenServiceImpl(
     }
 
     override fun getIndexUserScreens(page: Int?, pageSize: Int?): DesignResponse<List<UserScreenRes>> {
-        val limit = (pageSize ?: 10)
-        val offset = ((page ?: 1) - 1) * limit
+        val limit = (pageSize ?: 10).coerceIn(1, 100)
+        val offset = (((page ?: 1).coerceAtLeast(1)) - 1) * limit
         val indexRandomUserScreen =
             userScreenDao.getIndexRandomUserScreenRes(orderByTime = true, checkReviewResult = false, limit, offset)
         updateScreensViewCount(indexRandomUserScreen)
-        return DesignResponse(data = indexRandomUserScreen)
+        return DesignResponse(data = indexRandomUserScreen.map { it.publicAuthorView() })
     }
 
     @Transactional
@@ -145,24 +145,29 @@ class SimpleUserScreenServiceImpl(
                 }
             }
         }
+        val addScreenMediaFileUrlsResult =
+            screenMediaFileUrlDao.addScreenMediaFileUrls(screenId, addUseScreenParams.mediaFileUrls)
+        if (addScreenMediaFileUrlsResult != addUseScreenParams.mediaFileUrls.size) {
+            // 抛异常触发事务回滚，避免只写入一半的 Screen/媒体数据。
+            throw IllegalStateException("Add screen media files failed, expected:${addUseScreenParams.mediaFileUrls.size}, actual:$addScreenMediaFileUrlsResult")
+        }
+        // 必须在媒体文件落库之后再异步写 MediaFall，避免异步任务读不到数据。
         if (addUseScreenParams.addToMediaFall == true) {
             designContext.coroutineScope.launch(Dispatchers.IO) {
                 MediaFallHelper.addMediaContentToFall(mediaContentDao, userDao, uid, addUseScreenParams, screenId)
             }
         }
-        val addScreenMediaFileUrlsResult =
-            screenMediaFileUrlDao.addScreenMediaFileUrls(screenId, addUseScreenParams.mediaFileUrls)
-        return if (addScreenMediaFileUrlsResult == addUseScreenParams.mediaFileUrls.size)
-            DesignResponse(data = true)
-        else {
-            DesignResponse(data = false)
-        }
+        return DesignResponse(data = true)
     }
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun deleteUserScreen(
         token: String,
         deleteUserScreenParams: DeleteUserScreenParams
     ): DesignResponse<Boolean> {
+        val screen = userScreenDao.getScreenByScreenId(deleteUserScreenParams.screenId)
+            ?: return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "Screen not found!", false)
+        authorizationService.requireOwner(token, screen.uid, "Screen")
         val deleteScreenResult = userScreenDao.deleteScreen(deleteUserScreenParams.screenId)
         return if (deleteScreenResult == 1) {
             DesignResponse(info = "Delete screen successful!", data = true)
@@ -178,19 +183,19 @@ class SimpleUserScreenServiceImpl(
         return DesignResponse.somethingWentWrong()
     }
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun reviewScreenByAdmin(
         token: String,
         adminReviewScreenParams: AdminReviewScreenParams
     ): DesignResponse<Boolean> {
         val uid = tokenHelper.getUidByToken(token)
-        if (adminReviewScreenParams.reviewResult == 1) {
-            val updateAdminReviewResultResult = userScreenDao.updateAdminReviewResult(
-                adminReviewScreenParams.screenId,
-                adminReviewScreenParams.reviewResult
-            )
-            if (updateAdminReviewResultResult != 1) {
-                return DesignResponse(ApiDesignCode.ERROR_CODE_FATAL, "Your admin review failed!", false)
-            }
+        // 无论通过还是驳回，都必须更新 Screen 的审核状态；旧实现只在通过时更新。
+        val updateAdminReviewResultResult = userScreenDao.updateAdminReviewResult(
+            adminReviewScreenParams.screenId,
+            adminReviewScreenParams.reviewResult
+        )
+        if (updateAdminReviewResultResult != 1) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_FATAL, "Your admin review failed!", false)
         }
         val addAdminReviewResult = reviewDao.addAdminReview(
             uid,
@@ -210,12 +215,9 @@ class SimpleUserScreenServiceImpl(
      * screen必须是token对应用户创建的
      */
     override fun flipScreenVisibility(token: String, screenId: String): DesignResponse<Boolean> {
-        val uidByToken = tokenHelper.getUidByToken(token)
         val screen = userScreenDao.getScreenByScreenId(screenId)
             ?: throw Exception("Screen not found when flip screen visibility!")
-        if (screen.uid != uidByToken) {
-            throw Exception("Screen's user doest not match when flip screen visibility!")
-        }
+        authorizationService.requireOwner(token, screen.uid, "Screen")
         if (screen.isPublic == 1) {
             screen.isPublic = 0
             val count = userScreenDao.updateScreenPublicStatus(screen)
@@ -226,14 +228,22 @@ class SimpleUserScreenServiceImpl(
                     data = false
                 )
             } else {
-                DesignResponse(info = "Screen flip visibility success!", data = true)
+                DesignResponse(info = "Screen is now private!", data = true)
             }
+        }
+        // 旧实现从私有切回公开时只返回 true，并没有真正写库。
+        if (screen.systemReviewResult != 1) {
+            return DesignResponse(
+                info = "Your screen is still under review and cannot be made public!",
+                data = false
+            )
+        }
+        screen.isPublic = 1
+        val count = userScreenDao.updateScreenPublicStatus(screen)
+        return if (count == 1) {
+            DesignResponse(info = "Screen is now public!", data = true)
         } else {
-            return if (screen.systemReviewResult == 1) {
-                DesignResponse(info = "Screen flip visibility success!", data = true)
-            } else {
-                DesignResponse(info = "Screen flip visibility success! but your screen need to be verify!", data = true)
-            }
+            DesignResponse(ApiDesignCode.ERROR_CODE_FATAL, "Screen flip visibility failed!", false)
         }
     }
 
@@ -243,36 +253,48 @@ class SimpleUserScreenServiceImpl(
         page: Int?,
         pageSize: Int?
     ): DesignResponse<List<UserScreenRes>> {
-        val limit = pageSize ?: 20
-        val offset = ((page ?: 1) - 1) * limit
+        val limit = (pageSize ?: 20).coerceIn(1, 100)
+        val offset = (((page ?: 1).coerceAtLeast(1)) - 1) * limit
         val screenInfoResList = userScreenDao.searchScreenResByKeywords(keywords, limit, offset)
         updateScreensViewCount(screenInfoResList)
-        return DesignResponse(data = screenInfoResList)
+        return DesignResponse(data = screenInfoResList.map { it.publicAuthorView() })
     }
 
     override fun getScreenReviewsByScreenId(
         screenId: String,
         page: Int?,
         pageSize: Int?
-    ): DesignResponse<List<ScreenReview>> {
-        val limit = pageSize ?: 30
-        val offset = ((page ?: 1) - 1) * limit
+    ): DesignResponse<List<ScreenReviewRes>> {
+        val limit = (pageSize ?: 30).coerceIn(1, 100)
+        val offset = (((page ?: 1).coerceAtLeast(1)) - 1) * limit
         val screenReviews = screenReviewDao.getScreenReviewsByScreenId(
             screenId, true, true, limit, offset
         )
         return DesignResponse(data = screenReviews)
     }
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun addScreenReviews(
         token: String,
         addScreenReviewParams: AddScreenReviewParams
     ): DesignResponse<Boolean> {
         val reviewUid = tokenHelper.getUidByToken(token)
+        val screen = userScreenDao.getScreenByScreenId(addScreenReviewParams.screenId)
+            ?: return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "Screen not found!", false)
+        if (screen.isPublic != 1 && screen.uid != reviewUid) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_FORBIDDEN, "You cannot review a private Screen!", false)
+        }
+        val content = addScreenReviewParams.content
+        if (content.isBlank() || content.length > 2000) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "Review content is invalid!", false)
+        }
+        val contentCheckChain = contentCheckChainHolder.getContentCheckChain()
+        val proceedResult = contentCheckChain.proceed<String, String>(content)
+        val reviewPassed = if (proceedResult.isNullOrEmpty() || proceedResult != content) 0 else 1
         val reviewId = Helpers.generateReviewId()
-        val reviewPassed = 1
         val result = screenReviewDao.addScreenReview(
             reviewId,
-            addScreenReviewParams.content,
+            content,
             addScreenReviewParams.screenReviewId,
             reviewUid,
             addScreenReviewParams.screenId,
@@ -291,41 +313,49 @@ class SimpleUserScreenServiceImpl(
     }
 
     override fun screenViewedByUser(token: String?, screenId: String): DesignResponse<Boolean> {
+        if (userScreenDao.getScreenByScreenId(screenId) == null) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "Screen not found!", false)
+        }
         updateScreenViewCount(screenId)
         return DesignResponse(data = true)
     }
 
     override fun getScreenViewCount(screenId: String): DesignResponse<Int> {
-        if (!redisTemplate.hasKey(KEY_SCREEN_VIEWED_BY_USER)) {
-            return DesignResponse(data = 0)
-        }
-        val viewCount = stringHashOps.get(KEY_SCREEN_VIEWED_BY_USER, screenId)?.toIntOrNull() ?: 0
-        return DesignResponse(data = viewCount)
+        return DesignResponse(data = screenMetricsService.getViewCount(screenId).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     }
 
-    override fun screenLikeItByUser(screenId: String, count: Int): DesignResponse<Boolean> {
-        if (!redisTemplate.hasKey(KEY_SCREEN_LIKE_BY_USER)) {
-            stringHashOps.put(KEY_SCREEN_LIKE_BY_USER, screenId, "1")
-            return DesignResponse(data = true)
+    /**
+     * 点赞必须按用户去重，且不能由客户端传入增量（旧实现允许 count 任意值）。
+     */
+    override fun screenLikeItByUser(token: String, screenId: String): DesignResponse<Boolean> {
+        val uid = tokenHelper.getUidByToken(token)
+        val screen = userScreenDao.getScreenByScreenId(screenId)
+            ?: return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "Screen not found!", false)
+        if (screen.uid == uid) {
+            return DesignResponse(data = false, info = "You cannot like your own Screen!")
         }
-        val likeCount = stringHashOps.get(KEY_SCREEN_LIKE_BY_USER, screenId)?.toIntOrNull() ?: 0
-        stringHashOps.put(KEY_SCREEN_LIKE_BY_USER, screenId, (likeCount + count).toString())
+        val likedUsersKey = "$KEY_SCREEN_LIKE_BY_USER:users:$screenId"
+        val added = redisTemplate.opsForSet().add(likedUsersKey, uid)
+        if (added != 1L) {
+            return DesignResponse(data = false, info = "This Screen is already liked by this user!")
+        }
+        screenMetricsService.incrementLike(screenId)
         return DesignResponse(data = true)
     }
 
     override fun getScreenLikedCount(screenId: String): DesignResponse<Int> {
-        if (!redisTemplate.hasKey(KEY_SCREEN_LIKE_BY_USER)) {
-            return DesignResponse(data = 0)
-        }
-        val likeCount = stringHashOps.get(KEY_SCREEN_LIKE_BY_USER, screenId)?.toIntOrNull() ?: 0
-        return DesignResponse(data = likeCount)
+        return DesignResponse(data = screenMetricsService.getLikeCount(screenId).coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     }
 
     override fun screenCollectByUser(token: String, screenId: String, category: String?): DesignResponse<Boolean> {
         val uid = tokenHelper.getUidByToken(token)
         val userScreen = userScreenDao.getScreenByScreenId(screenId)
-        if (userScreen?.uid == uid) {
+            ?: return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "Screen not found!", false)
+        if (userScreen.uid == uid) {
             return DesignResponse(data = false, info = "This Screen is your own!")
+        }
+        if (userScreen.isPublic != 1) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_FORBIDDEN, "You cannot collect a private Screen!", false)
         }
         val collected = userScreenCollectDao.isUserScreenCollectByUser(uid, screenId) == 1
         if (collected) {
@@ -357,19 +387,17 @@ class SimpleUserScreenServiceImpl(
     }
 
     override fun changeScreenPublicState(token: String, screenId: String, isPublic: Boolean): DesignResponse<Boolean> {
-        val uid = tokenHelper.getUidByToken(token)
         val userScreen = userScreenDao.getScreenByScreenId(screenId)
-        if (userScreen?.uid != uid) {
-            return DesignResponse(data = false, info = "You are not the owner of this Screen!")
+            ?: return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "Screen not found!", false)
+        authorizationService.requireOwner(token, userScreen.uid, "Screen")
+        val targetPublic = if (isPublic) 1 else 0
+        if (userScreen.isPublic == targetPublic) {
+            return DesignResponse(data = true, info = "This Screen is already in the requested state!")
         }
-        if (userScreen.isPublic == 1) {
-            return DesignResponse(data = true, info = "This Screen is already public!")
+        if (targetPublic == 1 && userScreen.systemReviewResult != 1) {
+            return DesignResponse(data = false, info = "This Screen is still under review!")
         }
-        userScreen.isPublic = if (isPublic) {
-            1
-        } else {
-            0
-        }
+        userScreen.isPublic = targetPublic
         val updateCount = userScreenDao.updateScreenPublicStatus(userScreen)
         return DesignResponse(data = updateCount == 1)
     }
@@ -384,12 +412,12 @@ class SimpleUserScreenServiceImpl(
     }
 
     private fun updateScreenViewCount(screenId: String) {
-        if (!redisTemplate.hasKey(KEY_SCREEN_VIEWED_BY_USER)) {
-            stringHashOps.put(KEY_SCREEN_VIEWED_BY_USER, screenId, "1")
-        } else {
-            val viewCount = stringHashOps.get(KEY_SCREEN_VIEWED_BY_USER, screenId)?.toIntOrNull() ?: 0
-            stringHashOps.put(KEY_SCREEN_VIEWED_BY_USER, screenId, (viewCount + 1).toString())
-        }
+        // Redis 实时计数 + Mongo 定时快照；由 ScreenMetricsService 统一处理基线回填。
+        screenMetricsService.incrementView(screenId)
+    }
+
+    private fun UserScreenRes.publicAuthorView(): UserScreenRes {
+        return copy(userInfo = userInfo?.copy(email = null, phone = null, address = null))
     }
 }
 

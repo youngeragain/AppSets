@@ -29,7 +29,7 @@ struct WordOfDayComponent: View {
                     }
                     ZStack{
                         Color(uiColor: .separator).clipShape(RoundedRectangle(cornerRadius: 16))
-                        AsyncImage(
+                        AppSetsAsyncImage(
                             url: URL(string: url),
                             content: { image in
                                 image

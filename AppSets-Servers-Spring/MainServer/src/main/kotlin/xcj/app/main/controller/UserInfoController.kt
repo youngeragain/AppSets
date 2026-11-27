@@ -7,20 +7,24 @@ import xcj.app.DesignResponse
 import xcj.app.main.model.req.UpdateUserInfoParams
 import xcj.app.main.model.res.UserInfoRes
 import xcj.app.main.service.UserInfoService
+import xcj.app.main.util.TokenHelper
 
 @RequestMapping("/user")
 @RestController
 class UserInfoController(
-    private val simpleUserInfoServiceImpl: UserInfoService
+    private val simpleUserInfoServiceImpl: UserInfoService,
+    private val tokenHelper: TokenHelper
 ) {
 
     @ApiDesignPermission.LoginRequired
     @ApiDesignPermission.VersionRequired(200)
     @RequestMapping("info/get/{uid}")
     fun getInfo(
-        @PathVariable(required = false) uid: String,
+        @RequestHeader(name = ApiDesignKeys.TOKEN_MD5) token: String,
+        @PathVariable(name = "uid") uid: String,
     ): DesignResponse<UserInfoRes> {
-        return simpleUserInfoServiceImpl.getUserInfoByUid(uid)
+        val viewerUid = tokenHelper.getUidByToken(token)
+        return simpleUserInfoServiceImpl.getUserInfoByUid(uid, viewerUid)
     }
 
     @ApiDesignPermission.LoginRequired
@@ -46,11 +50,13 @@ class UserInfoController(
     @ApiDesignPermission.VersionRequired(200)
     @GetMapping("info/search")
     fun searchUsersByKeywords(
+        @RequestHeader(name = ApiDesignKeys.TOKEN_MD5) token: String,
         @RequestParam(name = "keywords") keywords: String,
         @RequestParam(name = "page", required = false) page: Int? = 1,
         @RequestParam(name = "size", required = false) pageSize: Int? = 20,
     ): DesignResponse<List<UserInfoRes>> {
-        return simpleUserInfoServiceImpl.searchUsersByKeywords(keywords, page, pageSize)
+        val viewerUid = tokenHelper.getUidByToken(token)
+        return simpleUserInfoServiceImpl.searchUsersByKeywords(keywords, page, pageSize, viewerUid)
     }
 
 }

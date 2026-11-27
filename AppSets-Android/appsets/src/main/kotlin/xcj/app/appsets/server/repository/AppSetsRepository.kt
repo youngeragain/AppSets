@@ -235,6 +235,7 @@ class AppSetsRepository(
 
         private var INSTANCE: AppSetsRepository? = null
 
+        @Synchronized
         fun getInstance(): AppSetsRepository {
             if (INSTANCE == null) {
                 val api = ApiProvider.provide(AppSetsApi::class.java)

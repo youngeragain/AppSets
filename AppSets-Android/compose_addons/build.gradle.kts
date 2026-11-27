@@ -53,6 +53,7 @@ configure<ApplicationExtension> {
 dependencies {
     compileOnly(project(":starter"))
     compileOnly(project(":compose_share"))
+    compileOnly(libs.androidx.datastore.preferences)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

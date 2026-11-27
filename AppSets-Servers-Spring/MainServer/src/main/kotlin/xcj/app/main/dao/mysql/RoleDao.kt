@@ -31,4 +31,8 @@ interface RoleDao {
 
     fun getUserRolesByUid(uid: String): List<String>
 
+    fun countUsersWithRole(role: String): Int
+
+    fun isUserExist(uid: String): Boolean
+
 }

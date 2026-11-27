@@ -6,7 +6,15 @@
     <string name="no_devices">没有设备</string>
     <string name="nike_name">别名</string>
     <string name="share_settings">分享设置</string>
+    <string name="share_settings_hint">调整设备信息与传输行为</string>
+    <string name="share_device_storage">设备与存储</string>
+    <string name="share_transfer_settings">传输设置</string>
+    <string name="share_connection_status">连接状态</string>
+    <string name="share_http_tips">通过局域网分享，两台设备需要连接同一个 Wi-Fi 或热点。</string>
+    <string name="share_server_address">服务地址</string>
+    <string name="share_rpc_tips">通过 RPC 服务发现并传输内容。</string>
     <string name="share_method">分享方式</string>
+    <string name="share_protocol">传输协议</string>
     <string name="clear">清除</string>
     <string name="server_is_not_boot">服务未启动</string>
     <string name="server_booted">服务已经启动, 可用地址: </string>
@@ -39,6 +47,7 @@
     <string name="not_available">不可用</string>
     <string name="unconnected_or_unknown">未连接或未知</string>
     <string name="connect_failed">连接失败</string>
+    <string name="send_failed">发送失败，请重试</string>
     <string name="please_retry">请重试</string>
     <string name="prefer_download_self">由我下载</string>
     <string name="share_content_list">共享列表</string>

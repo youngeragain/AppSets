@@ -48,10 +48,22 @@ class ConversationUseCase {
 
     public var isShowAddActions: Bool = false
 
-    func toggleShowAddActions() {
-        withAnimation {
-            isShowAddActions = !isShowAddActions
+    private static let addActionsAnimation: Animation = .spring(
+        response: 0.4,
+        dampingFraction: 1
+    )
+
+    func setShowAddActions(_ show: Bool) {
+        guard isShowAddActions != show else {
+            return
         }
+        withAnimation(ConversationUseCase.addActionsAnimation) {
+            isShowAddActions = show
+        }
+    }
+
+    func toggleShowAddActions() {
+        setShowAddActions(!isShowAddActions)
     }
 
     func onTabActionClick(_ tabAction: TabAction) {
@@ -109,6 +121,13 @@ class ConversationUseCase {
                 "initSessions, unRelatedGroups:\(unRelatedGroups.map({ group in Pair(group.groupId, group.name) }))"
             )
             self.fillImMessageToSessions(groupSessions, unRelatedGroups)
+
+            // AI sessions
+            let aiSessions = self.sessionsMap[ConversationUseCase.AI]!
+            let aiSessionsList = GenerativeAISessions.shared.allSessions
+            for session in aiSessionsList {
+                _ = aiSessions.add(session)
+            }
 
             self.updateSessionMapForPublish()
         }
@@ -231,13 +250,15 @@ class ConversationUseCase {
 
     private func updateSessionMapForPublish() {
         DispatchQueue.main.async {
-            withAnimation {
-                self.sessionsMap = self.sessionsMap
-                self.currentSession = self.currentSession
-                PurpleLogger.current.d(
-                    ConversationUseCase.TAG,
-                    "updateSessionMapForPublish, currentSession messageSize:\(String(describing: self.currentSession?.conversationState.messages.elements.count))")
-            }
+            // Re-assigning observable state publishes the change without
+            // wrapping it in an implicit animation: animating background
+            // data updates makes list layouts (and scroll offsets) jump
+            // whenever a message arrives.
+            self.sessionsMap = self.sessionsMap
+            self.currentSession = self.currentSession
+            PurpleLogger.current.d(
+                ConversationUseCase.TAG,
+                "updateSessionMapForPublish, currentSession messageSize:\(String(describing: self.currentSession?.conversationState.messages.elements.count))")
         }
     }
 

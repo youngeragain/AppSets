@@ -11,6 +11,7 @@ class RequestParamsValidationException(
 ) : Exception(message), BaseResponseException<String> {
 
     override val response: DesignResponse<String> = DesignResponse(code, message)
+    override val httpStatus: Int = 400
 
     companion object {
         fun produceExceptionIfBindingResultContains(bindingResult: BindingResult) {

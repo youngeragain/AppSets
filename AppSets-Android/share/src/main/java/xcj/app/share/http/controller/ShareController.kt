@@ -125,13 +125,14 @@ class ShareController {
         @AndroidContext(AndroidContext.TYPE_ACTIVITY) context: Context,
         @RequestInfo(what = RequestInfo.WHAT_REQUEST_REMOTE_HOST) clientHost: String,
         @HttpHeader("share_token") shareToken: String,
-        @HttpBody(HttpBody.TYPE_RAW_TEXT) text: String
+        @HttpHeader("content_id") contentId: String?,
+        @HttpBody(HttpBody.TYPE_RAW_TEXT) text: String,
     ): DesignResponse<Boolean> {
         PurpleLogger.current.d(
             TAG,
-            "postText, context:$context, text:$text, clientHost:$clientHost"
+            "postText, context:$context, text:$text, clientHost:$clientHost, contentId:$contentId"
         )
-        return shareService.postText(context, clientHost, shareToken, text)
+        return shareService.postText(context, clientHost, shareToken, text, contentId)
     }
 
     @RequestMapping(path = "/appsets/share/file", [HttpMethod.POST])
@@ -139,13 +140,20 @@ class ShareController {
         @AndroidContext(AndroidContext.TYPE_ACTIVITY) context: Context,
         @RequestInfo(what = RequestInfo.WHAT_REQUEST_REMOTE_HOST) clientHost: String,
         @HttpHeader("share_token") shareToken: String,
-        @HttpBody(HttpBody.TYPE_FILE) contentUploadN: ContentUploadN
+        @HttpHeader("content_id") contentId: String?,
+        @HttpBody(HttpBody.TYPE_FILE) contentUploadN: ContentUploadN,
     ): DesignResponse<Boolean> {
         PurpleLogger.current.d(
             TAG,
-            "postFile, context:$context, fileUploadN:$contentUploadN, clientHost:$clientHost"
+            "postFile, context:$context, fileUploadN:$contentUploadN, clientHost:$clientHost, contentId:$contentId"
         )
-        return shareService.postFile(context, clientHost, shareToken, contentUploadN)
+        return shareService.postFile(
+            context,
+            clientHost,
+            shareToken,
+            contentUploadN,
+            contentId
+        )
     }
 
     @RequestMapping(path = "/appsets/share/file/chunked", [HttpMethod.POST])

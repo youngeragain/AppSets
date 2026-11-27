@@ -43,6 +43,7 @@ class SimpleFriendServiceImpl(
         }
     }
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun deleteFriendByTokenAndFriendUid(
         token: String,
         deleteFriendParams: DeleteFriendsParams
@@ -51,35 +52,32 @@ class SimpleFriendServiceImpl(
         return deleteFriendByUidAndFriendUid(uid, deleteFriendParams)
     }
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun deleteFriendByUidAndFriendUid(
         uid: String,
         deleteFriendParams: DeleteFriendsParams
     ): DesignResponse<Boolean> {
-        if (deleteFriendParams.friendUids.size == 1) {
-            val friendUid = deleteFriendParams.friendUids[0]
-            val deleteFriendResult = friendDao.deleteFriend(uid, friendUid)
-            return if (deleteFriendResult == 1)
-                DesignResponse(info = "Delete the friend with friendUid:${friendUid} successful!", data = true)
-            else {
-                DesignResponse(info = "Delete the friend with friendUid:${friendUid} failed!", data = false)
-            }
-        } else if (deleteFriendParams.friendUids.size > 1) {
-            val deleteFriendsRsult = friendDao.deleteFriends(uid, deleteFriendParams.friendUids)
-            return if (deleteFriendsRsult == deleteFriendParams.friendUids.size)
-                DesignResponse(
-                    info = "Delete the friend with friendUids:${deleteFriendParams.friendUids} successful!",
-                    data = true
-                )
-            else {
-                DesignResponse(
-                    info = "Delete the friend with friendUids:${deleteFriendParams.friendUids} failed!",
-                    data = false
-                )
-            }
-        } else {
+        val friendUids = deleteFriendParams.friendUids.distinct()
+        if (friendUids.isEmpty()) {
             return DesignResponse(info = "nothing to delete!", data = false)
         }
-
+        if (friendUids.contains(uid)) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "You cannot delete yourself!", false)
+        }
+        // 好友关系是双向的，旧实现只删除 uid -> friend 一个方向，导致对方仍保留好友。
+        var deletedAtLeastOne = false
+        friendUids.forEach { friendUid ->
+            val deleteForward = friendDao.deleteFriend(uid, friendUid)
+            val deleteBackward = friendDao.deleteFriend(friendUid, uid)
+            if (deleteForward == 1 || deleteBackward == 1) {
+                deletedAtLeastOne = true
+            }
+        }
+        return if (deletedAtLeastOne) {
+            DesignResponse(info = "Delete the friend with friendUids:$friendUids successful!", data = true)
+        } else {
+            DesignResponse(info = "Delete the friend with friendUids:$friendUids failed!", data = false)
+        }
     }
 
     fun sendAddFriendFeedbackImMessage(requestAddFriendFeedbackParams: RequestAddFriendFeedbackParams) {
@@ -122,12 +120,15 @@ class SimpleFriendServiceImpl(
     /**
      * 双向好友
      */
-    @Transactional
+    @Transactional(rollbackFor = [Exception::class])
     override fun requestAddFriendFeedback(
         token: String,
         requestAddFriendFeedbackParams: RequestAddFriendFeedbackParams
     ): DesignResponse<Boolean> {
         val uid = tokenHelper.getUidByToken(token)
+        if (requestAddFriendFeedbackParams.requestUid == uid) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "You cannot handle your own request!", false)
+        }
         val requestKey =
             "add_friend_request_${requestAddFriendFeedbackParams.requestUid}_${uid}_${requestAddFriendFeedbackParams.requestId}"
         if (!redisTemplate.hasKey(requestKey)) {
@@ -138,7 +139,12 @@ class SimpleFriendServiceImpl(
         }
         sendAddFriendFeedbackImMessage(requestAddFriendFeedbackParams)
 
-        redisTemplate.delete(requestKey)
+        redisTemplate.delete(
+            listOf(
+                requestKey,
+                "add_friend_request_pending:${requestAddFriendFeedbackParams.requestUid}:$uid"
+            )
+        )
 
         if (!requestAddFriendFeedbackParams.isAccept) {
             return DesignResponse(data = true)
@@ -186,12 +192,16 @@ class SimpleFriendServiceImpl(
         }
         val requestUserInfo = userDao.getUserInfoResByUid(uid)
 
-        val checkKeyPrefix = "add_friend_request_${uid}_${requestAddFriendParams.uid}_*"
-        val checkKeys = redisTemplate.keys(checkKeyPrefix)
-        if (checkKeys.isNotEmpty()) {
-            return DesignResponse(data = null, info = "You have already send a request, please wait result!")
+        if (requestAddFriendParams.uid == uid) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "You cannot add yourself!", null)
         }
         val requestId = UUID.randomUUID().toString()
+        val pendingKey = "add_friend_request_pending:${uid}:${requestAddFriendParams.uid}"
+        val acquired = redisTemplate.opsForValue()
+            .setIfAbsent(pendingKey, requestId, Duration.ofDays(7))
+        if (acquired != true) {
+            return DesignResponse(data = null, info = "You have already send a request, please wait result!")
+        }
         val imMessage = sendAddFriendRequestImMessage(
             gson,
             requestId,
@@ -200,7 +210,7 @@ class SimpleFriendServiceImpl(
         )
         redisTemplate.opsForValue().set(
             "add_friend_request_${uid}_${requestAddFriendParams.uid}_$requestId",
-            gson.toJson(imMessage), Duration.ofSeconds(15)
+            gson.toJson(imMessage), Duration.ofDays(7)
         )
         return DesignResponse(data = requestId)
     }

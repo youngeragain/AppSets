@@ -90,7 +90,9 @@ class ConversationQuickStepHandler : QuickStepContentHandler() {
             Box {
                 if (replaceHostContentRequest.request == "quick_send_content") {
                     val quickStepContents =
-                        replaceHostContentRequest.payload as? List<QuickStepContent>
+                        (replaceHostContentRequest.payload as? List<*>)
+                            ?.filterIsInstance<QuickStepContent>()
+                            .orEmpty()
                     ConversationQuickStepSheetContent(quickStepContents)
                 }
             }

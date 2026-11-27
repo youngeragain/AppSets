@@ -78,11 +78,15 @@ class ScreenCaptureService : Service() {
                     mediaProjection = mediaProjectionManager.getMediaProjection(resultCode, data)
 
                     // 获取屏幕尺寸和密度
-                    val metrics = DisplayMetrics()
                     val windowManager = getSystemService<WindowManager>()
-                    windowManager?.defaultDisplay?.getRealMetrics(metrics)
-                    screenWidth = metrics.widthPixels
-                    screenHeight = metrics.heightPixels
+                    val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        windowManager?.maximumWindowMetrics?.bounds
+                    } else {
+                        null
+                    }
+                    val metrics = resources.displayMetrics
+                    screenWidth = bounds?.width() ?: metrics.widthPixels
+                    screenHeight = bounds?.height() ?: metrics.heightPixels
                     screenDensityDpi = metrics.densityDpi
 
                     startRecording()
@@ -140,7 +144,12 @@ class ScreenCaptureService : Service() {
 
         try {
             // 1. 初始化 MediaRecorder
-            mediaRecorder = MediaRecorder().apply {
+            mediaRecorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(this)
+            } else {
+                @Suppress("DEPRECATION")
+                MediaRecorder()
+            }.apply {
                 // 设置音频源 (如果需要录制音频)
                 setAudioSource(MediaRecorder.AudioSource.MIC) // 或 MediaRecorder.AudioSource.DEFAULT
                 // 设置视频源

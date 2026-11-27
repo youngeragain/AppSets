@@ -74,6 +74,7 @@ import xcj.app.compose_share.components.BackActionTopBar
 import xcj.app.compose_share.components.DesignHDivider
 import xcj.app.compose_share.components.DesignTextField
 import xcj.app.compose_share.components.StatusBarWithTopActionBarSpacer
+import xcj.app.compose_share.components.rememberSyncedSliderState
 import xcj.app.starter.util.QrCodeUtil
 import java.io.File
 import kotlin.io.encoding.Base64
@@ -348,9 +349,11 @@ fun TransformedQRPage(
             if (transformedContent.bitmap != null) {
                 var sliderPosition by remember { mutableFloatStateOf(0.5f) }
                 Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                    val sliderState = rememberSyncedSliderState(sliderPosition)
                     Slider(
-                        value = sliderPosition,
+                        state = sliderState,
                         onValueChange = {
+                            sliderState.value = it
                             sliderPosition = it
                             qrCodeSize = (200 + (256 * it).toInt())
                         }

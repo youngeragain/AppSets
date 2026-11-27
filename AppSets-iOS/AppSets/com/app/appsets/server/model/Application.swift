@@ -93,4 +93,7 @@ struct DownloadInfo: Codable {
     var updateTime:String? = nil
     var downloadTimes:String? = nil
     var url:String? = nil
+    var description:String? = nil
+    var architectures:[String]? = nil
+    var size:String? = nil
 }

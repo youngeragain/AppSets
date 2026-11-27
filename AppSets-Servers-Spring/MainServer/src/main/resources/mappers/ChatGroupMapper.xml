@@ -97,25 +97,14 @@
             <if test="isPublic!=null"> #{isPublic}, </if>
             <if test="maxMembers!=null"> #{maxMembers}, </if>
         #{uid}, #{uid}, #{uid}, current_timestamp()
-        );
-        <if test="uids!=null and uids.size()>0">
-            INSERT INTO
-            user_chat_group_2022(
-            group_id,
-            uid,
-            create_time
-            )
-            VALUES
-            <foreach collection="uids" item="addUid" index="index" separator="," close=";">
-                (
-                #{groupId},
-                #{addUid},
-                current_timestamp()
-                )
-            </foreach>
-        </if>
-
+        )
     </insert>
+
+    <delete id="deleteGroupUsers">
+        DELETE FROM
+        user_chat_group_2022
+        WHERE group_id=#{groupId}
+    </delete>
 
 
     <delete id="deleteGroup">
@@ -129,10 +118,17 @@
         DELETE FROM
         user_chat_group_2022
         WHERE
-        uid IN
+        group_id = #{groupId} AND uid IN
         <foreach collection="uids" open="(" close=")" separator="," item="uid">
             #{uid}
         </foreach>
+    </delete>
+
+    <delete id="deleteUserInGroup">
+        DELETE FROM
+        user_chat_group_2022
+        WHERE
+        group_id = #{groupId} AND uid = #{uid}
     </delete>
 
     <select id="isGroupNameExist" resultType="java.lang.Boolean">
@@ -187,8 +183,12 @@
         ON
         chat_group_2022.group_id = user_chat_group_2022.group_id
         WHERE
+        chat_group_2022.is_public = 1
+        AND (
         chat_group_2022.group_id LIKE "%"#{keywords}"%" OR
         chat_group_2022.name LIKE "%"#{keywords}"%"
+        )
+        LIMIT #{limit} OFFSET #{offset}
     </select>
 
     <select id="getChatGroupInfoByGroupId" resultType="xcj.app.main.model.table.mysql.ChatGroup">

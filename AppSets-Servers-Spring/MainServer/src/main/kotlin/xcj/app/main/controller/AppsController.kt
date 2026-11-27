@@ -20,7 +20,10 @@ class AppsController(
         @PathVariable(name = "page") page: Int,
         @PathVariable(name = "pageSize", required = false) pageSize: Int?
     ): DesignResponse<List<Application>> {
-        return mongoAppServiceImpl.getAllApplicationsPaged(page, pageSize ?: 20)
+        return mongoAppServiceImpl.getAllApplicationsPaged(
+            page.coerceAtLeast(1),
+            (pageSize ?: 20).coerceIn(1, 100)
+        )
     }
 
     @ApiDesignPermission.SpecialRequired(ApiDesignKeys.APP_TOKEN_MD5)

@@ -30,6 +30,8 @@ object ContentType {
     const val APPSETS_SHARE_SYSTEM = "appsets/share/sys"
     const val APPSETS_SHARE_SYSTEM_SERVER_SEND_CLIENT_IP_AND_SELF_NAME = "appsets/share/c_ip_s_name"
     const val APPSETS_SHARE_SYSTEM_CLIENT_SEND_IP_AND_SELF_NAME = "appsets/share/c_ip_c_name"
+    const val APPSETS_SHARE_SYSTEM_TRANSFER_REQUEST = "appsets/share/sys/tr_req"
+    const val APPSETS_SHARE_SYSTEM_TRANSFER_RESPONSE = "appsets/share/sys/tr_resp"
 
     fun isImage(contentType: String?): Boolean {
         return contentType?.startsWith(IMAGE_PREFIX) ?: false

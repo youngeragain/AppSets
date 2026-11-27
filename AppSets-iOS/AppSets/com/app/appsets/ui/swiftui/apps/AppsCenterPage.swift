@@ -21,7 +21,7 @@ struct AppsCenterPage: View {
 
     func ApplicationItem(_ application: Application) -> some View {
         VStack(alignment: .center, spacing: 12) {
-            AsyncImage(
+            AppSetsAsyncImage(
                 url: URL(string: application.iconUrl ?? ""),
                 content: { image in
                     image
@@ -37,11 +37,12 @@ struct AppsCenterPage: View {
                 }
             )
             Text(application.name ?? "")
-                .frame(maxWidth: 78)
+                .frame(maxWidth: .infinity)
                 .font(.system(size: 12))
-                .lineLimit(2)
+                .lineLimit(1)
+                .truncationMode(.tail)
                 .multilineTextAlignment(.center)
-        }.padding(.init(top: 12, leading: 12, bottom: 12, trailing: 12)).onTapGesture {
+        }.padding(.init(top: 6, leading: 12, bottom: 6, trailing: 12)).onTapGesture {
             onBioClickListener(application)
         }
     }
@@ -55,8 +56,11 @@ struct AppsCenterPage: View {
             VStack {
                 ScrollView(.vertical) {
                     Spacer().frame(height: 52)
-                    let columns = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
-                    LazyVGrid(columns: columns, alignment: .leading) {
+                    // Adaptive columns: 4 on a typical iPhone, more on
+                    // iPad / landscape, matching Android's
+                    // `GridCells.Adaptive(90.dp)` behaviour.
+                    let columns = [GridItem(.adaptive(minimum: 96, maximum: 132), spacing: 0)]
+                    LazyVGrid(columns: columns, alignment: .center, spacing: 6) {
                         ForEach(applications, id: \.id) { application in
                             ApplicationItem(application)
                         }

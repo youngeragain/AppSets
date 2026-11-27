@@ -14,14 +14,49 @@ class NavigationUseCase {
     private static let TAG = "NavigationUseCase"
     
     private static let STARTER_ROUTE = PageRouteNameProvider.AppsCenterPage
+
+    /// Matches Android's Compose `tween()` defaults: 300ms with
+    /// FastOutSlowInEasing (cubic-bezier(0.4, 0.0, 0.2, 1.0)).
+    static let pageTransitionAnimation: Animation = .timingCurve(
+        0.4, 0.0, 0.2, 1.0,
+        duration: 0.3
+    )
+
+    /// Page transitions are sequenced: the outgoing page leaves first, then
+    /// the incoming page arrives (the roles swap automatically on back).
+    static let pageExitAnimation: Animation = .timingCurve(
+        0.4, 0.0, 0.2, 1.0,
+        duration: 0.22
+    )
+
+    static let pageEnterAnimation: Animation = .timingCurve(
+        0.4, 0.0, 0.2, 1.0,
+        duration: 0.28
+    )
+    // The incoming page starts while the outgoing one is still finishing, so
+    // the two motions overlap instead of leaving a visible gap between them.
+    .delay(0.06)
     
     var tabItems: Array<TabItem> = []
     
     private var routes: [String] = [STARTER_ROUTE]
     
     var route: String = STARTER_ROUTE
-    
-    var visible: Bool = true
+
+    // Backing storage for `visible`. Assigning the same value used to notify
+    // observers anyway, which re-rendered the navigation bar in the middle of
+    // a page transition (every tab page sets `visible = true` on appear).
+    private var _visible: Bool = true
+
+    var visible: Bool {
+        get { _visible }
+        set {
+            guard newValue != _visible else {
+                return
+            }
+            _visible = newValue
+        }
+    }
     
     init() {
         initTabItems()
@@ -33,7 +68,8 @@ class NavigationUseCase {
     
     func initTabItems(){
         PurpleLogger.current.d(NavigationUseCase.TAG, "initTabItems")
-     
+        tabItems.removeAll()
+
         var tab2 = TabItem(icon:"drawable/shopping_bag-shopping_bag_symbol", route: PageRouteNameProvider.AppsCenterPage)
         var tab2Actions: [TabAction] = []
         let tab2Action1 = TabAction(icon: "drawable/architecture_architecture_symbol", route: PageRouteNameProvider.AppToolsPage)
@@ -58,9 +94,16 @@ class NavigationUseCase {
         tab4Actions.append(tab4Action1)
         tab4.setActions(tab4Actions)
         
-        tabItems.append(tab2)
-        tabItems.append(tab3)
-        tabItems.append(tab4)
+        let settings = AppSettings.Instance
+        if settings.isEnableAppCentral {
+            tabItems.append(tab2)
+        }
+        if settings.isEnableOutSide {
+            tabItems.append(tab3)
+        }
+        if settings.isEnableConversation {
+            tabItems.append(tab4)
+        }
     }
     
     func updateRoute(_ route: String, pushToStack: Bool){
@@ -71,13 +114,22 @@ class NavigationUseCase {
         }
         routes.append(route)
         PurpleLogger.current.d(NavigationUseCase.TAG, "updateRoute, current route stack,\(routes)")
-        withTransaction(.init(animation: .bouncy)){
-            self.route = route
+        // The page container animates this change through
+        // `.animation(_:value:)`, scoped to the page transition only.
+        guard self.route != route else {
+            return
         }
+        self.route = route
     }
     
     func onTabItemClick(tabItem: TabItem){
         PurpleLogger.current.d(NavigationUseCase.TAG, "onTabItemClick, tabItem:\(tabItem)")
+        // Align with Android's `else if (!tab.isSelect)`: tapping the
+        // already-selected tab must not rebuild the page or replay the
+        // transition animation.
+        guard tabItem.route != route else {
+            return
+        }
         let pushToStack = tabItem.route == PageRouteNameProvider.ConversationDetailsPage
         self.updateRoute(tabItem.route, pushToStack: pushToStack)
     }

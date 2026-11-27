@@ -34,7 +34,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
@@ -136,30 +135,48 @@ fun BlueToothFinderPage(bluetoothController: BluetoothController) {
     var permissionsDenied by remember { mutableStateOf(false) }
     var deviceToConnectInDualMode by remember { mutableStateOf<BluetoothDeviceDomain?>(null) }
 
-    if (deviceToConnectInDualMode != null) {
-        AlertDialog(
-            onDismissRequest = { deviceToConnectInDualMode = null },
-            title = { Text("选择连接方式") },
-            text = { Text("该设备支持多种蓝牙模式，请选择您希望使用的连接方式：") },
-            confirmButton = {
-                Button(onClick = {
-                    val device = deviceToConnectInDualMode!!
-                    bluetoothController.connectToDevice(device)
-                    deviceToConnectInDualMode = null
-                }) {
+    LiquidGlassDialog(
+        visible = deviceToConnectInDualMode != null,
+        onDismissRequest = { deviceToConnectInDualMode = null },
+        maxWidth = 480.dp
+    ) {
+        deviceToConnectInDualMode?.let { device ->
+            Text(
+                text = "选择连接方式",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "该设备支持多种蓝牙模式，请选择您希望使用的连接方式：",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        bluetoothController.connectToDevice(device)
+                        deviceToConnectInDualMode = null
+                    }
+                ) {
                     Text("经典模式 (聊天/文件)")
                 }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    val device = deviceToConnectInDualMode!!
-                    bluetoothController.connectToBleDevice(device)
-                    deviceToConnectInDualMode = null
-                }) {
+                androidx.compose.material3.TextButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        bluetoothController.connectToBleDevice(device)
+                        deviceToConnectInDualMode = null
+                    }
+                ) {
                     Text("低功耗模式 (BLE)")
                 }
             }
-        )
+        }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
@@ -1217,4 +1234,5 @@ fun BluetoothDeviceItem(
             }
         }
     }
-}
+}import xcj.app.compose_share.components.LiquidGlassDialog
+

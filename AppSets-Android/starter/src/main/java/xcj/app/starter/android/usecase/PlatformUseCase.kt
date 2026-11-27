@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import xcj.app.starter.android.ActivityThemeInterface
 import xcj.app.starter.android.ProjectConstants
+import xcj.app.starter.android.ui.base.platform.DesignComponentActivity
 import xcj.app.starter.android.util.PurpleLogger
 
 class PlatformUseCase {
@@ -132,12 +133,18 @@ class PlatformUseCase {
             mimeType: String = "*/*",
             multiSelect: Boolean = false,
         ) {
-            if (context !is Activity) {
-                return
-            }
             val intent = makeFileSelectionIntent(mimeType, multiSelect)
             runCatching {
-                context.startActivityForResult(intent, requestCode)
+                when (context) {
+                    is DesignComponentActivity -> {
+                        context.launchForResult(intent, requestCode)
+                    }
+
+                    is Activity -> {
+                        @Suppress("DEPRECATION")
+                        context.startActivityForResult(intent, requestCode)
+                    }
+                }
             }
         }
 

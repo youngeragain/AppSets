@@ -42,7 +42,8 @@ interface ShareApi {
     @POST("/appsets/share/text")
     suspend fun postText(
         @Header("share_token") shareToken: String,
-        @Body text: String
+        @Body text: String,
+        @Header("content_id") contentId: String,
     ): DesignResponse<Boolean>
 
     @Multipart
@@ -50,7 +51,8 @@ interface ShareApi {
     suspend fun postFile(
         @Header("share_token") shareToken: String,
         @Part multiPartBodyPart: MultipartBody.Part,
-        @Part("description") description: RequestBody
+        @Part("description") description: RequestBody,
+        @Header("content_id") contentId: String,
     ): DesignResponse<Boolean>
 
     @POST("/appsets/share/prepare")

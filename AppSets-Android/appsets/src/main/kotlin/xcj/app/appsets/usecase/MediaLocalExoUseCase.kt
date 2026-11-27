@@ -76,6 +76,10 @@ class MediaLocalExoUseCase() : ComposeLifecycleAware {
         localExoPlayer.seekTo(w)
     }
 
+    fun setPictureInPictureMode(inPip: Boolean) {
+        localExoPlayer.isInPictureInPictureMode = inPip
+    }
+
     override fun onComposeDispose(by: String?) {
 
     }

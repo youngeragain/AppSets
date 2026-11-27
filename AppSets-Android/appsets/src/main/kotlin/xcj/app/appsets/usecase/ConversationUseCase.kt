@@ -7,10 +7,15 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.RemoteInput
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import xcj.app.appsets.account.LocalAccountManager
 import xcj.app.appsets.account.UserAccountStateAware
+import xcj.app.appsets.db.room.repository.AgentProfileRepository
 import xcj.app.appsets.db.room.repository.FlatImMessageRepository
 import xcj.app.appsets.db.room.repository.GroupInfoRepository
 import xcj.app.appsets.db.room.repository.UserInfoRepository
@@ -20,9 +25,14 @@ import xcj.app.appsets.im.ConversationState
 import xcj.app.appsets.im.GenerativeAISessions
 import xcj.app.appsets.im.IMMessageGenerator
 import xcj.app.appsets.im.IMObj
+import xcj.app.appsets.im.ImState
 import xcj.app.appsets.im.InputSelector
+import xcj.app.appsets.im.MessageStatus
 import xcj.app.appsets.im.Session
 import xcj.app.appsets.im.message.IMMessage
+import xcj.app.appsets.im.message.MessageSendInfo
+import xcj.app.appsets.im.message.MessageSending
+import xcj.app.appsets.util.ktx.toast
 import xcj.app.appsets.im.message.SystemMessage
 import xcj.app.appsets.im.message.parseFromImObj
 import xcj.app.appsets.im.message.parseToImObj
@@ -37,7 +47,10 @@ import xcj.app.appsets.ui.model.state.NowSpaceContent
 import xcj.app.compose_share.dynamic.ComposeLifecycleAware
 import xcj.app.starter.android.util.LocalMessenger
 import xcj.app.starter.android.util.PurpleLogger
+import xcj.app.starter.test.LocalPurple
 import xcj.app.starter.test.LocalPurpleCoroutineScope
+import xcj.app.starter.test.SimplePurpleForAndroidContext
+import kotlin.math.absoluteValue
 
 sealed interface SessionState {
     object None : SessionState
@@ -52,6 +65,7 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
     companion object {
         private const val TAG = "ConversationUseCase"
         const val MESSAGE_KEY_SESSIONS_INIT_RESULT = "sessions_init_result"
+        const val MESSAGE_PAGE_SIZE = 100
         const val AI = "ai"
         const val USER = "user"
         const val GROUP = "group"
@@ -59,6 +73,7 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
 
         private var INSTANCE: ConversationUseCase? = null
 
+        @Synchronized
         fun getInstance(): ConversationUseCase {
             return INSTANCE ?: run {
                 val useCase = ConversationUseCase()
@@ -69,6 +84,21 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
     }
 
     private var sessionsInitTimes = 0
+
+    /** Serializes outbox flushes so a message is never published twice concurrently. */
+    private val outboxMutex = Mutex()
+    private var outboxObserverStarted = false
+
+    /** Persisted agents are restored once per process. */
+    private var agentSessionsInitialized = false
+    private val agentRestoreMutex = Mutex()
+
+    /**
+     * Session currently displayed by the chat page. Only this one is considered "read"
+     * while messages arrive; closing the page clears it.
+     */
+    @Volatile
+    private var foregroundSessionId: String? = null
 
     private var mNotificationPusher: NotificationPusher? = null
     private val sessionsMap: MutableMap<String, MutableList<Session>> = mutableMapOf()
@@ -232,27 +262,48 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
     /**
      * @param isLocal msg是从本机发送
      */
-    suspend fun onMessage(context: Context, imMessage: IMMessage<*>, isLocal: Boolean) {
-        val currentSessionState = currentSessionState.value
+    suspend fun onMessage(
+        context: Context,
+        imMessage: IMMessage<*>,
+        isLocal: Boolean,
+        session: Session? = null,
+    ) {
         PurpleLogger.current.d(
             TAG,
-            "onMessage, currentSessionState:${currentSessionState}"
+            "onMessage, isLocal:$isLocal, session:${session ?: currentSessionState.value}"
         )
         if (isLocal) {
-            val session = (currentSessionState as? SessionState.Normal)?.session ?: return
-            val sessionImObj = session.imObj
-            if (sessionImObj.bio is GenerativeAISessions.AIModelInfo) {
-                //todo
-                GenerativeAISessions.handleSessionNewMessage(session, imMessage)
-            } else {
-                BrokerTest.sendMessage(sessionImObj, imMessage)
-                addMessageToSession(context, session, imMessage)
-            }
+            // Never rely on the global "current session" for a send: the message may
+            // belong to another session (notification reply, quick actions, ...).
+            val targetSession = session
+                ?: (currentSessionState.value as? SessionState.Normal)?.session
+                ?: return
+            enqueueOutgoingMessage(context, targetSession, imMessage)
+            return
+        }
+        val targetSession: Session = findSessionByImMessage(context, imMessage) ?: return
+        addMessageToSession(context, targetSession, imMessage)
+        saveMessageToLocalDB(imMessage)
+        val isOwnMessage = imMessage.fromInfo.uid == LocalAccountManager.userInfo.uid
+        if (!isOwnMessage) {
+            markUnreadIfNeeded(targetSession)
+            showNotificationForImMessages(context, targetSession, imMessage)
+        }
+    }
+
+    /**
+     * Counts a message as unread unless the user is currently looking at that
+     * conversation in the foreground.
+     */
+    private fun markUnreadIfNeeded(session: Session) {
+        val appInBackground = runCatching {
+            (LocalPurple.current as SimplePurpleForAndroidContext)
+                .isApplicationInBackground()
+        }.getOrDefault(false)
+        if (foregroundSessionId == session.id && !appInBackground) {
+            session.markRead()
         } else {
-            val session: Session = findSessionByImMessage(context, imMessage) ?: return
-            addMessageToSession(context, session, imMessage)
-            saveMessageToLocalDB(imMessage)
-            showNotificationForImMessages(context, session, imMessage)
+            session.markUnread()
         }
     }
 
@@ -389,9 +440,9 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
         if (nowSpaceContentUseCase == null) {
             return
         }
-        val sessionState = currentSessionState.value
-        if (sessionState !is SessionState.Normal) {
-
+        // No floating message card while the conversation is on screen.
+        if (foregroundSessionId == session.id) {
+            return
         }
 
         nowSpaceContentUseCase.replaceOrAddContent { nowSpaceContents ->
@@ -434,13 +485,13 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
             PurpleLogger.current.d(TAG, "sendMessage, session object is null! return")
             return
         }
+        ensureOutboxObserver()
         LocalPurpleCoroutineScope.current.launch {
             if (InputSelector.isComplex(inputSelector)) {
                 complexContentSendingState.value = true
             }
-
-            val imMessage =
-                runCatching {
+            try {
+                val imMessage = runCatching {
                     IMMessageGenerator.generateBySend(
                         context,
                         sessionOverride,
@@ -448,19 +499,221 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
                         content
                     )
                 }.onFailure {
-                    PurpleLogger.current.d(TAG, "sendMessage, ImMessageGenerator generate error!")
-                    it.printStackTrace()
+                    PurpleLogger.current.e(
+                        TAG,
+                        "sendMessage, ImMessageGenerator generate error! ${it.message}",
+                        it
+                    )
                 }.getOrNull()
 
-            if (InputSelector.isComplex(inputSelector)) {
-                delay(1000)
-                complexContentSendingState.value = false
+                if (imMessage == null) {
+                    // Generation/upload failures used to be silent; tell the user.
+                    context.getString(xcj.app.appsets.R.string.failure).toast()
+                    return@launch
+                }
+                enqueueOutgoingMessage(context, sessionOverride, imMessage)
+            } finally {
+                if (InputSelector.isComplex(inputSelector)) {
+                    complexContentSendingState.value = false
+                }
             }
-            if (imMessage == null) {
-                return@launch
-            }
+        }
+    }
 
-            onMessage(context, imMessage, true)
+    /**
+     * Writes the message to the local outbox, shows it in the session and lets the
+     * outbox deliver it. The database is written first, so the message survives a
+     * connection drop or a process kill.
+     */
+    private suspend fun enqueueOutgoingMessage(
+        context: Context,
+        session: Session,
+        imMessage: IMMessage<*>,
+    ) {
+        if (session.imObj.bio is GenerativeAISessions.AIModelInfo) {
+            // AI sessions are in-memory only and handled by the AI session itself.
+            GenerativeAISessions.handleSessionNewMessage(session, imMessage)
+            return
+        }
+        val sending = imMessage.messageSending
+            ?: MessageSending().also { imMessage.messageSending = it }
+        sending.updateSendInfo(MessageSendInfo(isSent = false))
+        session.conversationState.addMessage(imMessage)
+        runCatching {
+            FlatImMessageRepository.getInstance().saveImMessage(
+                imMessage,
+                status = MessageStatus.SENDING
+            )
+        }.onFailure {
+            PurpleLogger.current.e(
+                TAG,
+                "enqueueOutgoingMessage, persist failed: ${it.message}",
+                it
+            )
+            context.getString(xcj.app.appsets.R.string.failure).toast()
+        }
+        flushOutbox()
+    }
+
+    /**
+     * Delivers every pending outbox row, oldest first. Stops at the first failure so
+     * the remaining messages are retried later instead of being sent out of order.
+     */
+    private suspend fun flushOutbox() {
+        if (!LocalAccountManager.isLogged()) {
+            return
+        }
+        outboxMutex.withLock {
+            if (!BrokerTest.isConnected()) {
+                PurpleLogger.current.d(TAG, "flushOutbox, broker not connected, keep pending")
+                return
+            }
+            val pending = runCatching {
+                FlatImMessageRepository.getInstance().getPendingImMessages()
+            }.onFailure {
+                PurpleLogger.current.e(
+                    TAG,
+                    "flushOutbox, load pending failed: ${it.message}",
+                    it
+                )
+            }.getOrElse { return }
+            if (pending.isEmpty()) {
+                return
+            }
+            PurpleLogger.current.d(TAG, "flushOutbox, pending:${pending.size}")
+            for (message in pending) {
+                val recipient = message.parseToImObj()
+                if (recipient == null) {
+                    markMessageFailed(message, "invalid recipient")
+                    continue
+                }
+                val sending = message.messageSending
+                    ?: MessageSending().also { message.messageSending = it }
+                val sent = runCatching {
+                    BrokerTest.sendMessage(recipient, message)
+                }.getOrDefault(false)
+                if (sent) {
+                    markMessageSent(message)
+                } else {
+                    markMessageFailed(message, sending.sendInfoState.value?.failureReason)
+                    // The connection is probably gone; keep the rest queued.
+                    break
+                }
+            }
+        }
+    }
+
+    private suspend fun markMessageSent(message: IMMessage<*>) {
+        updateLoadedMessageSendInfo(message.id, MessageSendInfo(isSent = true))
+        runCatching {
+            FlatImMessageRepository.getInstance().updateImMessageStatus(
+                message.id,
+                MessageStatus.SENT,
+                0,
+                null
+            )
+        }.onFailure {
+            PurpleLogger.current.e(TAG, "markMessageSent failed: ${it.message}", it)
+        }
+    }
+
+    private suspend fun markMessageFailed(message: IMMessage<*>, reason: String?) {
+        updateLoadedMessageSendInfo(
+            message.id,
+            MessageSendInfo(isSent = false, failureReason = reason)
+        )
+        runCatching {
+            FlatImMessageRepository.getInstance().updateImMessageStatus(
+                message.id,
+                MessageStatus.FAILED,
+                1,
+                reason
+            )
+        }.onFailure {
+            PurpleLogger.current.e(TAG, "markMessageFailed failed: ${it.message}", it)
+        }
+    }
+
+    private fun updateLoadedMessageSendInfo(messageId: String, info: MessageSendInfo) {
+        sessionsMap.values.forEach { sessions ->
+            sessions.forEach { session ->
+                val message =
+                    session.conversationState.messages.firstOrNull { it.id == messageId }
+                if (message != null) {
+                    val sending = message.messageSending
+                        ?: MessageSending().also { message.messageSending = it }
+                    sending.updateSendInfo(info)
+                    return
+                }
+            }
+        }
+    }
+
+    /** Retries a failed message (used by the failure bubble in the chat). */
+    fun retryMessage(message: IMMessage<*>) {
+        if (!LocalAccountManager.isLogged()) {
+            return
+        }
+        val sending = message.messageSending
+            ?: MessageSending().also { message.messageSending = it }
+        sending.updateSendInfo(MessageSendInfo(isSent = false))
+        ensureOutboxObserver()
+        LocalPurpleCoroutineScope.current.launch {
+            runCatching {
+                FlatImMessageRepository.getInstance().saveImMessage(
+                    message,
+                    status = MessageStatus.SENDING
+                )
+            }.onFailure {
+                PurpleLogger.current.e(TAG, "retryMessage, persist failed: ${it.message}", it)
+            }
+            flushOutbox()
+        }
+    }
+
+    /**
+     * Flushes the outbox whenever the broker comes back online. Started lazily
+     * because the global coroutine scope is provided after startup.
+     */
+    private fun ensureOutboxObserver() {
+        if (outboxObserverStarted) {
+            return
+        }
+        outboxObserverStarted = true
+        runCatching {
+            LocalPurpleCoroutineScope.current.launch {
+                BrokerTest.imStateFlow.collect { state ->
+                    if (state is ImState.Online && LocalAccountManager.isLogged()) {
+                        flushOutbox()
+                    }
+                }
+            }
+        }.onFailure {
+            outboxObserverStarted = false
+            PurpleLogger.current.e(
+                TAG,
+                "ensureOutboxObserver failed: ${it.message}",
+                it
+            )
+        }
+    }
+
+    /** Marks the session as read and clears its notification. */
+    fun onSessionOpened(context: Context, session: Session) {
+        foregroundSessionId = session.id
+        session.markRead()
+        runCatching {
+            getNotificationPusher().cancelNotification(
+                context,
+                session.id.hashCode().absoluteValue
+            )
+        }
+    }
+
+    /** The chat page left the screen: further messages are unread again. */
+    fun onSessionClosed(session: Session) {
+        if (foregroundSessionId == session.id) {
+            foregroundSessionId = null
         }
     }
 
@@ -482,15 +735,94 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
 
     suspend fun initSessionsIfNeeded(force: Boolean = true) {
         PurpleLogger.current.d(TAG, "initSessionsIfNeeded")
+        // Pending outbox messages must be flushed as soon as the IM connection is up,
+        // even if the user does not send anything in this session.
+        ensureOutboxObserver()
         if (force || sessionsInitTimes == 0) {
             initSessions()
         }
+        restoreAgentSessionsIfNeeded()
+    }
+
+    /**
+     * Restores the agents the user added from the market, together with the first page
+     * of their conversations. Runs once per process; later agent additions are in
+     * memory and persisted immediately.
+     */
+    suspend fun restoreAgentSessionsIfNeeded() {
+        if (agentSessionsInitialized) {
+            return
+        }
+        // Startup and the data-sync callback can both call this; without the lock the
+        // two runs interleave at the database suspension point and insert the same
+        // agent twice (duplicate lazy-list keys).
+        agentRestoreMutex.withLock {
+            if (agentSessionsInitialized) {
+                return
+            }
+            restoreAgentSessionsLocked()
+        }
+    }
+
+    private suspend fun restoreAgentSessionsLocked() {
+        runCatching {
+            val profiles = AgentProfileRepository.getInstance().getAll()
+            if (profiles.isNotEmpty()) {
+                val aiSessions = sessionsMap[AI] ?: return@runCatching
+                val existing = aiSessions.associateBy { it.id }
+                aiSessions.clear()
+                profiles.distinctBy { it.bioId }.forEach { agentInfo ->
+                    val session = existing[agentInfo.bioId]
+                        ?: Session(IMObj.fromBio(agentInfo), ConversationState())
+                    session.imObj = IMObj.fromBio(agentInfo)
+                    session.conversationState.reset()
+                    fillPagedAgentMessages(agentInfo, session, page = 1)
+                    aiSessions.add(session)
+                }
+                agentSettingsRevision.value += 1
+            }
+            agentSessionsInitialized = true
+        }.onFailure {
+            // The database may not be ready yet on the very first call; leave the flag
+            // unset so the next call retries.
+            PurpleLogger.current.e(TAG, "restoreAgentSessions failed: ${it.message}", it)
+        }
+    }
+
+    private suspend fun fillPagedAgentMessages(
+        agentInfo: GenerativeAISessions.AIModelInfo,
+        session: Session,
+        page: Int,
+    ) {
+        val messages = runCatching {
+            FlatImMessageRepository.getInstance()
+                .getImMessageListByAgent(agentInfo, page, MESSAGE_PAGE_SIZE)
+        }.getOrNull()
+        if (messages.isNullOrEmpty()) {
+            session.conversationState.hasMoreMessages = false
+            return
+        }
+        if (page <= 1) {
+            session.conversationState.addMessages(messages)
+        } else {
+            session.conversationState.addOlderMessages(messages)
+        }
+        session.conversationState.loadedPage = page
+        session.conversationState.hasMoreMessages = messages.size >= MESSAGE_PAGE_SIZE
     }
 
     private suspend fun initSessions() {
         PurpleLogger.current.d(TAG, "initSessions")
         runCatching {
-            sessionsMap.values.forEach(MutableCollection<*>::clear)
+            // Keep the existing Session instances: the chat page holds one of them and
+            // rebuilding them orphaned the open conversation (new messages went into a
+            // fresh object the UI never saw).
+            val existingSessions = sessionsMap.values
+                .flatten()
+                .associateBy { it.id }
+            // AI/SYSTEM sessions are in-memory only and must not be dropped by a sync.
+            sessionsMap[USER]?.clear()
+            sessionsMap[GROUP]?.clear()
             //User sessions
             val userSessions = sessionsMap[USER]!!
             val userInfoRepository = UserInfoRepository.getInstance()
@@ -499,14 +831,14 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
                     TAG,
                     "initSessions, RelatedUsers:${users}"
                 )
-                fillImMessageToSessions(userSessions, users)
+                fillImMessageToSessions(userSessions, users, existingSessions)
             }
             userInfoRepository.getUnRelatedUserList().let { users ->
                 PurpleLogger.current.d(
                     TAG,
                     "initSessions, UnRelatedUsers:${users}"
                 )
-                fillImMessageToSessions(userSessions, users)
+                fillImMessageToSessions(userSessions, users, existingSessions)
             }
 
             //Group sessions
@@ -517,7 +849,7 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
                     TAG,
                     "initSessions, relatedGroups:${groups}"
                 )
-                fillImMessageToSessions(groupSessions, groups)
+                fillImMessageToSessions(groupSessions, groups, existingSessions)
             }
 
             val unRelatedGroupList =
@@ -530,7 +862,7 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
                     TAG,
                     "initSessions, UnRelatedGroups[Group]:${filteredGroups}"
                 )
-                fillImMessageToSessions(groupSessions, filteredGroups)
+                fillImMessageToSessions(groupSessions, filteredGroups, existingSessions)
             }
 
             //Application sessions
@@ -546,7 +878,7 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
                         group.iconUrl
                     )
                 }
-                fillImMessageToSessions(groupSessions, applications)
+                fillImMessageToSessions(groupSessions, applications, existingSessions)
             }
         }.onSuccess {
             PurpleLogger.current.d(TAG, "initSessions successful!")
@@ -564,6 +896,7 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
     private suspend fun fillImMessageToSessions(
         sessionList: MutableList<Session>,
         bioList: List<Bio>,
+        existingSessions: Map<String, Session> = emptyMap(),
     ) {
         if (bioList.isEmpty()) {
             PurpleLogger.current.d(
@@ -574,9 +907,47 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
         }
         bioList.mapTo(sessionList) { bio ->
             val imObj = IMObj.fromBio(bio)
-            val session = Session(imObj, ConversationState())
-            fillPagedImMessageToSession(bio, session, page = 1, pageSize = 100)
-            session
+            val session = existingSessions[imObj.id]
+            if (session != null) {
+                // Reuse the instance so an open chat stays connected to the same
+                // ConversationState, and reload page 1 into it.
+                session.imObj = imObj
+                session.conversationState.reset()
+                fillPagedImMessageToSession(bio, session, page = 1, pageSize = MESSAGE_PAGE_SIZE)
+                session
+            } else {
+                Session(imObj, ConversationState()).also {
+                    fillPagedImMessageToSession(bio, it, page = 1, pageSize = MESSAGE_PAGE_SIZE)
+                }
+            }
+        }
+    }
+
+    suspend fun loadMoreMessagesIfNeeded(session: Session): Boolean {
+        val conversationState = session.conversationState
+        if (!conversationState.hasMoreMessages || conversationState.isLoadingMoreMessages) {
+            return false
+        }
+        conversationState.isLoadingMoreMessages = true
+        return try {
+            val nextPage = conversationState.loadedPage + 1
+            fillPagedImMessageToSession(
+                session.imObj.bio,
+                session,
+                page = nextPage,
+                pageSize = MESSAGE_PAGE_SIZE
+            )
+            conversationState.hasMoreMessages
+        } catch (cancellationException: CancellationException) {
+            throw cancellationException
+        } catch (exception: Exception) {
+            PurpleLogger.current.e(
+                TAG,
+                "loadMoreMessagesIfNeeded failed:${exception.message}"
+            )
+            conversationState.hasMoreMessages
+        } finally {
+            conversationState.isLoadingMoreMessages = false
         }
     }
 
@@ -613,9 +984,17 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
                     "imMessageList size:${imMessageList?.size}"
         )
         if (imMessageList.isNullOrEmpty()) {
+            session.conversationState.loadedPage = page
+            session.conversationState.hasMoreMessages = false
             return
         }
-        session.conversationState.addMessages(imMessageList)
+        if (page <= 1) {
+            session.conversationState.addMessages(imMessageList)
+        } else {
+            session.conversationState.addOlderMessages(imMessageList)
+        }
+        session.conversationState.loadedPage = page
+        session.conversationState.hasMoreMessages = imMessageList.size >= pageSize
     }
 
     fun getAllSimpleSessionsCount(): Int {
@@ -649,7 +1028,7 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
                 false
             }
         }
-        return sessions
+        return sessions.distinctBy { it.id }
     }
 
     fun toggleShowAddActions() {
@@ -716,31 +1095,97 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
         notificationPusher.pushConversionNotification(context, session, imMessage)
     }
 
-    fun <T : IMMessage<*>> findCurrentSessionMessagesByMessageType(type: String): List<T> {
+    inline fun <reified T : IMMessage<*>> findCurrentSessionMessagesByMessageType(type: String): List<T> {
         val currentSessionState = currentSessionState.value
         if (currentSessionState !is SessionState.Normal) {
             return emptyList()
         }
         val session = currentSessionState.session
-        return session.conversationState.messages.mapNotNull { imMessage ->
-            if (imMessage.messageType == type) {
-                imMessage as? T
-            } else {
-                null
-            }
-        }
+        return session.conversationState.messages
+            .filter { imMessage -> imMessage.messageType == type }
+            .filterIsInstance<T>()
     }
 
     override fun onComposeDispose(by: String?) {
         PurpleLogger.current.d(TAG, "onComposeDispose, by:$by")
     }
 
+    /**
+     * Adds an agent conversation, reusing the existing session (messages, unread
+     * state and settings) when the same agent is added again.
+     */
     fun addAIGCSessionIfAbsent(session: Session) {
-        val aiSessions = sessionsMap[AI]
-        if (aiSessions == null) {
-            return
+        val aiSessions = sessionsMap[AI] ?: return
+        val existing = aiSessions.firstOrNull { it.id == session.id }
+        // Remove every entry with this id: older builds could leave duplicates behind
+        // (and duplicate ids crash keyed lazy lists).
+        aiSessions.removeAll { it.id == session.id }
+        val sessionToKeep = existing ?: session
+        aiSessions.add(0, sessionToKeep)
+        persistAgentProfile(sessionToKeep)
+    }
+
+    private fun persistAgentProfile(session: Session) {
+        val agentInfo = session.imObj.bio as? GenerativeAISessions.AIModelInfo ?: return
+        LocalPurpleCoroutineScope.current.launch {
+            runCatching {
+                AgentProfileRepository.getInstance().save(agentInfo)
+            }.onFailure {
+                PurpleLogger.current.e(TAG, "persistAgentProfile failed: ${it.message}", it)
+            }
         }
-        aiSessions.add(0, session)
+    }
+
+    /** Saves edited agent settings and asks the lists to re-read the profile. */
+    fun saveAgentSettings(agentInfo: GenerativeAISessions.AIModelInfo) {
+        notifyAgentSettingsChanged()
+        LocalPurpleCoroutineScope.current.launch {
+            runCatching {
+                AgentProfileRepository.getInstance().save(agentInfo)
+            }.onFailure {
+                PurpleLogger.current.e(TAG, "saveAgentSettings failed: ${it.message}", it)
+            }
+        }
+    }
+
+    /** Removes an agent, its settings and its stored conversation. */
+    fun deleteAgentSession(session: Session) {
+        sessionsMap[AI]?.removeAll { it.id == session.id }
+        if ((currentSessionState.value as? SessionState.Normal)?.session?.id == session.id) {
+            currentSessionState.value = SessionState.None
+        }
+        notifyAgentSettingsChanged()
+        LocalPurpleCoroutineScope.current.launch {
+            runCatching {
+                AgentProfileRepository.getInstance().delete(session.id)
+                FlatImMessageRepository.getInstance().deleteAgentConversation(session.id)
+            }.onFailure {
+                PurpleLogger.current.e(TAG, "deleteAgentSession failed: ${it.message}", it)
+            }
+        }
+    }
+
+    /**
+     * Bumped whenever an agent's profile/instructions change. Lists that render agent
+     * names or avatars read it so the new values show up immediately.
+     */
+    val agentSettingsRevision: MutableState<Int> = mutableStateOf(0)
+
+    fun notifyAgentSettingsChanged() {
+        agentSettingsRevision.value += 1
+    }
+
+    fun currentSession(): Session? {
+        return (currentSessionState.value as? SessionState.Normal)?.session
+    }
+
+    fun findSessionById(sessionId: String): Session? {
+        return sessionsMap.values.flatten().firstOrNull { it.id == sessionId }
+    }
+
+    /** Clears the loaded messages of a session (used by agent settings). */
+    fun clearSessionMessages(session: Session) {
+        session.conversationState.reset()
     }
 
     fun getRecentSessions(limit: Int = 4): List<Session> {
@@ -760,6 +1205,13 @@ private constructor() : ComposeLifecycleAware, UserAccountStateAware {
     }
 
     fun getSessionsByTab(tabType: String): List<Session> {
-        return sessionsMap[tabType] ?: mutableListOf<Session>()
+        val sessions = sessionsMap[tabType] ?: return emptyList()
+        // Conversations are ordered by their latest message (new empty sessions fall
+        // back to their creation time). Previously the list kept insertion order, so
+        // an incoming message never moved its conversation to the top.
+        // `distinctBy` protects the keyed lazy lists from duplicate session ids.
+        return sessions.distinctBy { it.id }.sortedByDescending { session ->
+            session.latestIMMessage?.timestamp?.time ?: session.createTime
+        }
     }
 }

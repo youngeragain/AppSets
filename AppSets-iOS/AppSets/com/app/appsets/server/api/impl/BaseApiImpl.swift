@@ -34,16 +34,13 @@ class BaseApiImpl {
         let url = contactApi(api)
         do {
             let overrideHeaders = headers ?? DesignHttp.provideHeaders(url)
-            let response = try await DesignHttp.session
-                .request(
-                    url,
-                    method: method,
-                    parameters: params,
-                    encoding: JSONEncoding.default,
-                    headers: overrideHeaders
-                )
-                .serializingDecodable(T.self)
-                .value
+            let data = try await DesignHttp.requestData(
+                url: url,
+                method: method.rawValue,
+                params: params,
+                headers: overrideHeaders
+            )
+            let response = try JSONDecoder().decode(T.self, from: data)
             return response
         } catch let error {
             PurpleLogger.current.d(
@@ -53,6 +50,15 @@ class BaseApiImpl {
                 url: \(url)
                 """
             )
+            // Error responses (401/403) still carry a DesignResponse body.
+            // Decode it so callers can react to the business code (for
+            // example an invalidated login session).
+            let nsError = error as NSError
+            if let body = nsError.userInfo["body"] as? String,
+               let bodyData = body.data(using: .utf8),
+               let response = try? JSONDecoder().decode(T.self, from: bodyData) {
+                return response
+            }
         }
         return defaultReponseProvider.provideResponse(d) as! T
     }

@@ -12,7 +12,11 @@ import com.rabbitmq.client.Recoverable
 import com.rabbitmq.client.RecoveryListener
 import com.rabbitmq.client.impl.recovery.AutorecoveringConnection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import xcj.app.appsets.account.LocalAccountManager
 import xcj.app.appsets.im.message.IMMessage
@@ -48,12 +52,28 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
 
     private var brokerDeliveryMode = 2//1->non-persistent, 2->persistent
 
+    /** RabbitMQ channels are not thread safe; every channel operation goes through it. */
+    private val channelMutex = Mutex()
+
+    /** Group exchanges the current queue is bound to; used to unbind removed groups. */
+    private val boundGroupIds: MutableSet<String> = mutableSetOf()
+
+    /**
+     * One message at a time: chat ordering matters and the ack/nack of a delivery must
+     * not interleave with the next message.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val consumerDispatcher = Dispatchers.IO.limitedParallelism(1)
+
     fun isConnected(): Boolean {
         return checkConnection()
     }
 
     override suspend fun retry() {
-
+        if (!::property.isInitialized) {
+            return
+        }
+        updateUserChannel(property)
     }
 
     /**
@@ -91,7 +111,7 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
         }
     }
 
-    private fun deleteUserQueue() {
+    private suspend fun deleteUserQueue() {
         if (!checkConnection()) {
             return
         }
@@ -99,7 +119,9 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
             return
         }
         runCatching {
-            channel?.queueDelete(queueName)
+            channelMutex.withLock {
+                channel?.queueDelete(queueName)
+            }
         }.onSuccess {
             PurpleLogger.current.d(TAG, "deleteUserQueue, success")
         }.onFailure {
@@ -117,6 +139,7 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
             connection = null
             queueName = null
             uid = null
+            boundGroupIds.clear()
         }.onSuccess {
             BrokerTest.pushImState(ImState.Offline())
             PurpleLogger.current.d(TAG, "closeConnection, success")
@@ -143,7 +166,7 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
         BrokerTest.pushImState(ImState.Offline())
     }
 
-    private fun basicConnect() {
+    private suspend fun basicConnect() {
         if (checkConnection()) {
             PurpleLogger.current.d(
                 TAG,
@@ -162,31 +185,48 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
             username = property.username
             password = property.password
             virtualHost = property.virtualHost
+            connectionTimeout = 10_000
+            handshakeTimeout = 10_000
             netty()
             setNetworkRecoveryInterval(500)//millis seconds, 0.5s
             //requestedHeartbeat = 10//seconds
         }
-        runCatching {
-            val autoRecoveringConnection = factory.newConnection() as AutorecoveringConnection
-            autoRecoveringConnection.addRecoveryListener(this)
-            autoRecoveringConnection.addBlockedListener(this)
-            connection = autoRecoveringConnection
-            channel = autoRecoveringConnection.createChannel()
-        }.onSuccess {
-            BrokerTest.pushImState(ImState.Online())
-            PurpleLogger.current.d(
-                TAG,
-                "basicConnect, final connection connected!"
-            )
-        }.onFailure {
-            PurpleLogger.current.d(
-                TAG,
-                "basicConnect, exception! ${it.message}"
-            )
+        val maxAttempts = 3
+        repeat(maxAttempts) { attempt ->
+            try {
+                val autoRecoveringConnection =
+                    factory.newConnection() as AutorecoveringConnection
+                autoRecoveringConnection.addRecoveryListener(this)
+                autoRecoveringConnection.addBlockedListener(this)
+                connection = autoRecoveringConnection
+                channel = autoRecoveringConnection.createChannel()
+                BrokerTest.pushImState(ImState.Online())
+                PurpleLogger.current.d(
+                    TAG,
+                    "basicConnect, final connection connected!"
+                )
+                return
+            } catch (exception: Exception) {
+                PurpleLogger.current.d(
+                    TAG,
+                    "basicConnect, attempt:${attempt + 1}/$maxAttempts, exception! ${exception.message}"
+                )
+                runCatching {
+                    channel?.close()
+                    connection?.close()
+                }
+                channel = null
+                connection = null
+                if (attempt < maxAttempts - 1) {
+                    delay(1000L * (attempt + 1))
+                }
+            }
         }
+        BrokerTest.pushImState(ImState.Offline())
+        PurpleLogger.current.d(TAG, "basicConnect, failed after $maxAttempts attempts")
     }
 
-    private fun handleUserChannel(userChanged: Boolean, groupsChanged: Boolean) {
+    private suspend fun handleUserChannel(userChanged: Boolean, groupsChanged: Boolean) {
         if (userChanged) {
             runCatching {
                 fullDeclare()
@@ -230,7 +270,7 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
         return true
     }
 
-    private fun someDeclare() {
+    private suspend fun someDeclare() {
         if (!checkConnection()) {
             PurpleLogger.current.d(TAG, "someDeclare, connection not ready， return")
             return
@@ -247,25 +287,47 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
             allExchanges.add(exchange)
         }
 
-        allExchanges.forEach { exchange ->
-            PurpleLogger.current.d(
-                TAG,
-                "someDeclare, exchange:${exchange.second}, type:${exchange.third}"
-            )
-            channel.exchangeDeclare(exchange.second, exchange.third, false, false, null)
-            channel.queueBind(queueName, exchange.second, routingKey)
-            if (exchange.third == BuiltinExchangeType.FANOUT) {
-                channel.exchangeBind(
-                    exchange.second,
-                    property.groupExchangeParent,
-                    "msg.to.group_${exchange.first}"
+        val currentGroupIds = RelationsUseCase.getInstance().getGroupIds()
+        val removedGroupIds = boundGroupIds - currentGroupIds
+        channelMutex.withLock {
+            // Leaving a group used to keep the queue bound, so the device kept
+            // receiving messages of groups it was no longer part of.
+            removedGroupIds.forEach { groupId ->
+                runCatching {
+                    channel.queueUnbind(
+                        queueName,
+                        "${property.groupExchangePrefix}$groupId",
+                        routingKey
+                    )
+                }.onFailure {
+                    PurpleLogger.current.d(
+                        TAG,
+                        "someDeclare, unbind group:$groupId failed! ${it.message}"
+                    )
+                }
+            }
+            allExchanges.forEach { exchange ->
+                PurpleLogger.current.d(
+                    TAG,
+                    "someDeclare, exchange:${exchange.second}, type:${exchange.third}"
                 )
+                channel.exchangeDeclare(exchange.second, exchange.third, false, false, null)
+                channel.queueBind(queueName, exchange.second, routingKey)
+                if (exchange.third == BuiltinExchangeType.FANOUT) {
+                    channel.exchangeBind(
+                        exchange.second,
+                        property.groupExchangeParent,
+                        "msg.to.group_${exchange.first}"
+                    )
+                }
             }
         }
+        boundGroupIds.clear()
+        boundGroupIds.addAll(currentGroupIds)
         PurpleLogger.current.d(TAG, "someDeclare, final")
     }
 
-    private fun fullDeclare() {
+    private suspend fun fullDeclare() {
         if (!checkConnection()) {
             PurpleLogger.current.d(TAG, "fullDeclare, connection not ready, return")
             return
@@ -300,23 +362,29 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
             allExchanges.add(exchange)
         }
 
-        allExchanges.forEach { exchange ->
-            PurpleLogger.current.d(
-                TAG,
-                "fullDeclare, exchange:${exchange.second}, type:${exchange.third}"
-            )
-            channel.exchangeDeclare(exchange.second, exchange.third, false, false, null)
-            channel.queueBind(queueName, exchange.second, routingKey)
-            if (exchange.third == BuiltinExchangeType.FANOUT) {
-                channel.exchangeBind(
-                    exchange.second,
-                    property.groupExchangeParent,
-                    "msg.to.group_${exchange.first}"
+        channelMutex.withLock {
+            allExchanges.forEach { exchange ->
+                PurpleLogger.current.d(
+                    TAG,
+                    "fullDeclare, exchange:${exchange.second}, type:${exchange.third}"
                 )
+                channel.exchangeDeclare(exchange.second, exchange.third, false, false, null)
+                channel.queueBind(queueName, exchange.second, routingKey)
+                if (exchange.third == BuiltinExchangeType.FANOUT) {
+                    channel.exchangeBind(
+                        exchange.second,
+                        property.groupExchangeParent,
+                        "msg.to.group_${exchange.first}"
+                    )
+                }
             }
+            // Manual ack: a message is only acknowledged after it has been stored and
+            // handed to the conversation state. Auto-ack dropped messages whenever
+            // processing failed or the process died in between.
+            channel.basicConsume(queueName, false, this@RabbitMQBroker, this@RabbitMQBroker)
         }
-
-        channel.basicConsume(queueName, true, this, this)
+        boundGroupIds.clear()
+        boundGroupIds.addAll(RelationsUseCase.getInstance().getGroupIds())
         PurpleLogger.current.d(TAG, "fullDeclare, final")
     }
 
@@ -332,17 +400,53 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
         if (message == null) {
             return
         }
-        LocalPurpleCoroutineScope.current.launch {
-            IMMessageGenerator.generateByReceived(message)?.let { imMessage ->
+        val deliveryTag = message.envelope.deliveryTag
+        // Serial consumer: the conversation state relies on processing order.
+        LocalPurpleCoroutineScope.current.launch(consumerDispatcher) {
+            try {
+                val imMessage = IMMessageGenerator.generateByReceived(message)
+                if (imMessage == null) {
+                    // Malformed payload: ack it so it does not poison the queue.
+                    ackDelivery(deliveryTag)
+                    return@launch
+                }
                 ConversationUseCase.getInstance()
                     .onMessage(LocalApplication.current, imMessage, false)
                 LocalMessenger.post(MessageBrokerConstants.MESSAGE_KEY_ON_IM_MESSAGE, imMessage)
+                ackDelivery(deliveryTag)
+            } catch (throwable: Throwable) {
+                PurpleLogger.current.e(
+                    TAG,
+                    "consume message failed: ${throwable.message}",
+                    throwable
+                )
+                nackDelivery(deliveryTag, requeue = !message.envelope.isRedeliver)
             }
         }
     }
 
+    private suspend fun ackDelivery(deliveryTag: Long) {
+        runCatching {
+            channelMutex.withLock {
+                channel?.basicAck(deliveryTag, false)
+            }
+        }.onFailure {
+            PurpleLogger.current.e(TAG, "ack failed: ${it.message}", it)
+        }
+    }
+
+    private suspend fun nackDelivery(deliveryTag: Long, requeue: Boolean) {
+        runCatching {
+            channelMutex.withLock {
+                channel?.basicNack(deliveryTag, false, requeue)
+            }
+        }.onFailure {
+            PurpleLogger.current.e(TAG, "nack failed: ${it.message}", it)
+        }
+    }
+
     @OptIn(ExperimentalEncodingApi::class)
-    override suspend fun sendMessage(imObj: IMObj, imMessage: IMMessage<*>) {
+    override suspend fun sendMessage(imObj: IMObj, imMessage: IMMessage<*>): Boolean {
         if (!checkConnection()) {
             PurpleLogger.current.d(
                 TAG,
@@ -354,7 +458,7 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
                     failureReason = "connection not ready!"
                 )
             )
-            return
+            return false
         }
         val channel = channel
         if (channel == null) {
@@ -364,10 +468,10 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
                     failureReason = "channel not ready!"
                 )
             )
-            return
+            return false
         }
 
-        withContext(Dispatchers.IO) {
+        return withContext(Dispatchers.IO) {
             PurpleLogger.current.d(TAG, "sendMessage")
             val properties = AMQP.BasicProperties.Builder().apply {
                 timestamp(imMessage.timestamp)
@@ -381,9 +485,7 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
                 headers[IMMessage.HEADER_MESSAGE_UID] = imMessage.fromInfo.uid
                 headers[IMMessage.HEADER_MESSAGE_NAME] = imMessage.fromInfo.bioName
                 headers[IMMessage.HEADER_MESSAGE_NAME_BASE64] =
-                    imMessage.fromInfo.bioName?.let {
-                        Base64.encode(it.toByteArray())
-                    }
+                    Base64.encode(imMessage.fromInfo.bioName.toByteArray())
                 headers[IMMessage.HEADER_MESSAGE_AVATAR_URL] =
                     imMessage.fromInfo.avatarUrl
                 headers[IMMessage.HEADER_MESSAGE_ROLES] = imMessage.fromInfo.roles
@@ -424,9 +526,12 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
                 "sendMessage, exchange:$exchange, routingKey:$routingKey"
             )
             runCatching {
-                channel.basicPublish(exchange, routingKey, properties, contentBytes)
+                channelMutex.withLock {
+                    channel.basicPublish(exchange, routingKey, properties, contentBytes)
+                }
                 imMessage.updateSending(MessageSendInfo(isSent = true))
-            }.onFailure {
+                true
+            }.getOrElse {
                 PurpleLogger.current.e(TAG, "sendMessage, failed, ${it.message}")
                 imMessage.updateSending(
                     MessageSendInfo(
@@ -434,6 +539,7 @@ class RabbitMQBroker : MessageBroker<RabbitMQBrokerConfig>,
                         failureReason = it.localizedMessage
                     )
                 )
+                false
             }
         }
     }

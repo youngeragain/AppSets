@@ -5,39 +5,54 @@ package xcj.app.appsets.ui.compose.content_selection
 import android.Manifest
 import android.graphics.Color
 import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
 import androidx.activity.result.PickVisualMediaRequest.Builder
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.SingleMimeType
 import androidx.camera.view.PreviewView
 import androidx.camera.view.PreviewView.ImplementationMode
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.AnimationState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateTo
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -47,22 +62,20 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -71,6 +84,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,11 +93,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -93,25 +108,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNowSpaceContent
 import xcj.app.appsets.ui.compose.LocalUseCaseOfSystem
 import xcj.app.appsets.ui.compose.camera.CameraComponents
 import xcj.app.appsets.ui.compose.content_selection.ContentSelectionResult.RichMediaContentSelectionResult
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
-import xcj.app.appsets.ui.compose.custom_component.DragValue
 import xcj.app.appsets.ui.compose.custom_component.LoadMoreHandler
-import xcj.app.appsets.ui.compose.custom_component.SwipeContainer
+import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox2
 import xcj.app.appsets.ui.compose.theme.extShapes
-import xcj.app.compose_share.components.DesignTextField
 import xcj.app.compose_share.components.DesignVDivider
 import xcj.app.starter.android.ActivityThemeInterface
 import xcj.app.starter.android.SystemContentSelectionCallback
@@ -120,14 +136,24 @@ import xcj.app.starter.android.ui.model.PlatformPermissionsUsage
 import xcj.app.starter.android.usecase.PlatformUseCase
 import xcj.app.starter.android.util.UriProvider
 import xcj.app.starter.android.util.model.MediaStoreDataUri
+import xcj.app.starter.android.util.model.isAudioType
+import xcj.app.starter.android.util.model.isImageType
 import xcj.app.starter.android.util.model.isVideoType
 import java.io.File
+
+/** Width reserved on the left for the floating vertical tab rail. */
+private val SelectionSideTabSpace = 72.dp
 
 sealed interface ContentSelectionPageState {
     object StartPrompt : ContentSelectionPageState
     object AppImplementation : ContentSelectionPageState
     data class SystemImplConfirm(
         val systemSelectedContents: List<UriProvider>
+    ) : ContentSelectionPageState
+
+    data class AppImplConfirm(
+        val contents: List<UriProvider>,
+        val result: ContentSelectionResult<*>,
     ) : ContentSelectionPageState
 }
 
@@ -145,75 +171,112 @@ fun ContentSelectionPromptSheetContent(
     var contentSelectionPageState by remember {
         mutableStateOf<ContentSelectionPageState>(ContentSelectionPageState.StartPrompt)
     }
+    val launchSystemContentSelection: () -> Unit = {
+        val activity = context.asComponentActivityOrNull()
+        if (activity is ActivityThemeInterface) {
+            val systemContentSelectionCallback =
+                object : SystemContentSelectionCallback {
+                    override fun onSystemContentSelected(content: UriProvider) {
+                        if (shouldConfirmIfUseSystemImplementation) {
+                            contentSelectionPageState =
+                                ContentSelectionPageState.SystemImplConfirm(listOf(content))
+                        } else {
+                            val results =
+                                RichMediaContentSelectionResult(
+                                    contentSelectionRequest,
+                                    contentSelectionRequest.defaultSelectionType
+                                ) { listOf(content) }
+                            onContentSelected(results)
+                            onDismiss()
+                        }
+                    }
+
+                    override fun onSystemContentSelected(contents: List<UriProvider>) {
+                        if (shouldConfirmIfUseSystemImplementation) {
+                            contentSelectionPageState =
+                                ContentSelectionPageState.SystemImplConfirm(contents)
+                        } else {
+                            val results =
+                                RichMediaContentSelectionResult(
+                                    contentSelectionRequest,
+                                    contentSelectionRequest.defaultSelectionType
+                                ) { contents }
+                            onContentSelected(results)
+                            onDismiss()
+                        }
+                    }
+                }
+            activity.setSystemContentSelectionCallback(systemContentSelectionCallback)
+            val activityResultLauncher =
+                activity.getActivityResultLauncher(
+                    ActivityResultContracts.PickVisualMedia::class.java,
+                    null
+                )
+            val singleMimeType =
+                SingleMimeType(contentSelectionRequest.defaultSelectionType)
+            activityResultLauncher?.launch(
+                Builder().setMediaType(singleMimeType).build()
+            )
+        }
+    }
     Box {
         AnimatedContent(
             targetState = contentSelectionPageState,
             contentAlignment = Alignment.TopCenter,
             transitionSpec = {
-                fadeIn(animationSpec = tween())
-                    .togetherWith(fadeOut(animationSpec = tween(90)))
+                val isReselect =
+                    (initialState is ContentSelectionPageState.AppImplConfirm ||
+                            initialState is ContentSelectionPageState.SystemImplConfirm) &&
+                            targetState is ContentSelectionPageState.AppImplementation
+                if (isReselect) {
+                    // Reselect glides back to the picker instead of quietly
+                    // fading, so the action feels connected to the previous
+                    // selection step.
+                    (fadeIn(tween(200)) + slideInHorizontally(
+                        initialOffsetX = { -it / 10 },
+                        animationSpec = spring(
+                            dampingRatio = 0.80f,
+                            stiffness = Spring.StiffnessMedium
+                        )
+                    ) + scaleIn(
+                        initialScale = 0.97f,
+                        animationSpec = tween(
+                            durationMillis = 260,
+                            easing = FastOutSlowInEasing
+                        )
+                    )).togetherWith(
+                        fadeOut(tween(120)) + slideOutHorizontally(
+                            targetOffsetX = { it / 12 },
+                            animationSpec = tween(
+                                durationMillis = 220,
+                                easing = FastOutSlowInEasing
+                            )
+                        ) + scaleOut(
+                            targetScale = 0.98f,
+                            animationSpec = tween(
+                                durationMillis = 200,
+                                easing = FastOutSlowInEasing
+                            )
+                        )
+                    ).using(
+                        SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> tween(0) })
+                    )
+                } else {
+                    // Keep the other page changes quiet: inner lists/selection
+                    // animations should not replay just because the sheet moved
+                    // to another step.
+                    fadeIn(tween(80))
+                        .togetherWith(fadeOut(tween(60)))
+                        .using(
+                            SizeTransform(clip = false, sizeAnimationSpec = { _, _ -> tween(0) })
+                        )
+                }
             }
         ) { targetContentSelectionPageState ->
             when (targetContentSelectionPageState) {
                 is ContentSelectionPageState.StartPrompt -> {
                     ContentSelectPromptContent(
-                        onUseSystemImplClick = {
-                            val activity = context.asComponentActivityOrNull()
-                            if (activity !is ActivityThemeInterface) {
-                                return@ContentSelectPromptContent
-                            }
-                            val systemContentSelectionCallback =
-                                object : SystemContentSelectionCallback {
-                                    override fun onSystemContentSelected(content: UriProvider) {
-                                        if (shouldConfirmIfUseSystemImplementation) {
-                                            val systemSelectedContents = listOf(content)
-                                            contentSelectionPageState =
-                                                ContentSelectionPageState.SystemImplConfirm(
-                                                    systemSelectedContents
-                                                )
-                                        } else {
-                                            val systemSelectedContents = listOf(content)
-                                            val results =
-                                                RichMediaContentSelectionResult(
-                                                    contentSelectionRequest,
-                                                    contentSelectionRequest.defaultSelectionType
-                                                ) { systemSelectedContents }
-                                            onContentSelected(results)
-                                            onDismiss()
-                                        }
-                                    }
-
-                                    override fun onSystemContentSelected(contents: List<UriProvider>) {
-                                        if (shouldConfirmIfUseSystemImplementation) {
-                                            contentSelectionPageState =
-                                                ContentSelectionPageState.SystemImplConfirm(contents)
-                                        } else {
-                                            val results =
-                                                RichMediaContentSelectionResult(
-                                                    contentSelectionRequest,
-                                                    contentSelectionRequest.defaultSelectionType
-                                                ) { contents }
-                                            onContentSelected(results)
-                                            onDismiss()
-                                        }
-                                    }
-                                }
-                            activity.setSystemContentSelectionCallback(
-                                systemContentSelectionCallback
-                            )
-                            val activityResultLauncher =
-                                activity.getActivityResultLauncher(
-                                    ActivityResultContracts.PickVisualMedia::class.java,
-                                    null
-                                )
-                            contentSelectionRequest.selectionTypeParams
-                            val singleMimeType =
-                                SingleMimeType(contentSelectionRequest.defaultSelectionType)
-                            val pickVisualMediaRequest =
-                                Builder().setMediaType(singleMimeType)
-                                    .build()
-                            activityResultLauncher?.launch(pickVisualMediaRequest)
-                        },
+                        onUseSystemImplClick = launchSystemContentSelection,
                         onUseAppImplClick = {
                             val platformFilePermission =
                                 PlatformPermissionsUsage.provideFilePermission(context)
@@ -235,15 +298,48 @@ fun ContentSelectionPromptSheetContent(
                     AppImplContentSelectionContent(
                         contentSelectionRequest = contentSelectionRequest,
                         onContentSelected = { contentSelectionResult ->
-                            onContentSelected(contentSelectionResult)
-                            onDismiss()
+                            val mediaResult =
+                                contentSelectionResult as? RichMediaContentSelectionResult
+                            if (mediaResult == null ||
+                                mediaResult.selectedProvider.provide().isEmpty()
+                            ) {
+                                onContentSelected(contentSelectionResult)
+                                onDismiss()
+                            } else {
+                                contentSelectionPageState =
+                                    ContentSelectionPageState.AppImplConfirm(
+                                        contents = mediaResult.selectedProvider.provide(),
+                                        result = contentSelectionResult
+                                    )
+                            }
                         },
+                    )
+                }
+
+                is ContentSelectionPageState.AppImplConfirm -> {
+                    val result = targetContentSelectionPageState.result
+                    SelectionConfirmContent(
+                        contents = targetContentSelectionPageState.contents,
+                        onSystemReselect = launchSystemContentSelection,
+                        onAppReselect = {
+                            contentSelectionPageState =
+                                ContentSelectionPageState.AppImplementation
+                        },
+                        onConfirm = {
+                            onContentSelected(result)
+                            onDismiss()
+                        }
                     )
                 }
 
                 is ContentSelectionPageState.SystemImplConfirm -> {
                     SystemImplContentSelectionConfirmContent(
                         systemImplConfirm = targetContentSelectionPageState,
+                        onSystemReselect = launchSystemContentSelection,
+                        onAppReselect = {
+                            contentSelectionPageState =
+                                ContentSelectionPageState.AppImplementation
+                        },
                         onConfirm = {
                             val selectedContents =
                                 targetContentSelectionPageState.systemSelectedContents
@@ -266,66 +362,438 @@ fun ContentSelectionPromptSheetContent(
 private fun SystemImplContentSelectionConfirmContent(
     modifier: Modifier = Modifier,
     systemImplConfirm: ContentSelectionPageState.SystemImplConfirm,
-    onConfirm: () -> Unit
+    onSystemReselect: () -> Unit,
+    onAppReselect: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    SelectionConfirmContent(
+        modifier = modifier,
+        contents = systemImplConfirm.systemSelectedContents,
+        onSystemReselect = onSystemReselect,
+        onAppReselect = onAppReselect,
+        onConfirm = onConfirm
+    )
+}
+
+@Composable
+private fun SelectionConfirmContent(
+    modifier: Modifier = Modifier,
+    contents: List<UriProvider>,
+    onSystemReselect: () -> Unit,
+    onAppReselect: () -> Unit,
+    onConfirm: () -> Unit,
 ) {
     Box(
         modifier = modifier
             .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.965f),
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f)
+                    )
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
     ) {
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            modifier = Modifier.fillMaxWidth(),
-            state = rememberLazyGridState(),
-            contentPadding = PaddingValues(
-                start = 4.dp,
-                top = 4.dp,
-                end = 4.dp,
-                bottom = 150.dp
+        SelectedContentsStack(
+            contents = contents,
+            modifier = Modifier.fillMaxSize()
+        )
+        Surface(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 16.dp),
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.86f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = androidx.compose.foundation.BorderStroke(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
             )
         ) {
-            items(
-                items = systemImplConfirm.systemSelectedContents
-            ) { contentUriProvider ->
-                Box(
-                    modifier = Modifier.padding(2.dp)
-                ) {
-                    AnyImage(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(120.dp)
-                            .border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outline,
-                                RectangleShape
-                            ),
-                        model = contentUriProvider.provideUri()
-                    )
-                    if (contentUriProvider.isVideoType()) {
-                        Icon(
-                            painter = painterResource(id = xcj.app.compose_share.R.drawable.ic_slow_motion_video_24),
-                            contentDescription = null,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .size(24.dp),
-                            tint = androidx.compose.ui.graphics.Color.White
-                        )
-                    }
-                }
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    modifier = Modifier.size(16.dp),
+                    painter = painterResource(
+                        xcj.app.compose_share.R.drawable.ic_round_check_24
+                    ),
+                    contentDescription = null
+                )
+                Text(
+                    text = contents.size.toString(),
+                    style = MaterialTheme.typography.labelLarge
+                )
             }
         }
-        Column(
+        Row(
             modifier = Modifier
-                .padding(12.dp)
-                .align(Alignment.BottomEnd)
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            FilledTonalButton(
+            SelectionActionPill(
+                modifier = Modifier.weight(1f),
+                text = stringResource(xcj.app.appsets.R.string.system_content_selection),
+                onClick = onSystemReselect
+            )
+            SelectionActionPill(
+                modifier = Modifier.weight(1f),
+                text = stringResource(xcj.app.appsets.R.string.app_custom_content_selection),
+                onClick = onAppReselect
+            )
+            // Keep the confirm action neutral instead of using a strong accent
+            // or inverted fill.
+            SelectionActionPill(
+                modifier = Modifier.weight(1f),
+                text = stringResource(xcj.app.appsets.R.string.ok),
                 onClick = onConfirm
-            ) {
-                Text(text = stringResource(xcj.app.appsets.R.string.ok))
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectionActionPill(
+    modifier: Modifier = Modifier,
+    text: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier
+            .height(46.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        )
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectedContentsStack(
+    contents: List<UriProvider>,
+    modifier: Modifier = Modifier,
+) {
+    if (contents.isEmpty()) {
+        return
+    }
+    if (contents.size == 1) {
+        BoxWithConstraints(
+            modifier = modifier,
+            contentAlignment = Alignment.Center
+        ) {
+            val side = if (maxWidth * 0.86f < maxHeight * 0.62f) {
+                maxWidth * 0.86f
+            } else {
+                maxHeight * 0.62f
+            }
+            var entered by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { entered = true }
+            val scaleProgress by animateFloatAsState(
+                targetValue = if (entered) 1f else 0f,
+                animationSpec = spring(
+                    // Quick settle with only a hint of overshoot so the card
+                    // still feels alive without the old low-damping wobble.
+                    dampingRatio = 0.78f,
+                    stiffness = Spring.StiffnessMedium
+                ),
+                label = "single_selection_scale"
+            )
+            val fadeProgress by animateFloatAsState(
+                targetValue = if (entered) 1f else 0f,
+                animationSpec = tween(140),
+                label = "single_selection_fade"
+            )
+            SelectedContentCard(
+                uriProvider = contents.first(),
+                modifier = Modifier
+                    .size(side)
+                    .graphicsLayer {
+                        alpha = fadeProgress
+                        val scale = 0.88f + 0.12f * scaleProgress
+                        scaleX = scale
+                        scaleY = scale
+                    },
+                contentScale = ContentScale.Fit
+            )
+        }
+        return
+    }
+
+    var expanded by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    BoxWithConstraints(
+        modifier = modifier.clickable(
+            interactionSource = interactionSource,
+            indication = null
+        ) {
+            expanded = !expanded
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        AnimatedContent(
+            targetState = expanded,
+            transitionSpec = {
+                (fadeIn(tween(170)) + scaleIn(
+                    initialScale = 0.92f,
+                    animationSpec = spring(
+                        dampingRatio = 0.82f,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )).togetherWith(
+                    fadeOut(tween(110)) + scaleOut(targetScale = 0.96f)
+                )
+            },
+            label = "selection_preview_layout",
+            contentAlignment = Alignment.Center
+        ) { isFlat ->
+            if (isFlat) {
+                FlatSelectionRow(
+                    contents = contents,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                StackedSelectionCards(
+                    contents = contents,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
     }
+}
 
+@Composable
+private fun StackedSelectionCards(
+    contents: List<UriProvider>,
+    modifier: Modifier = Modifier,
+) {
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        val visibleCount = minOf(contents.size, 6)
+        val cardWidth = if (maxWidth * 0.54f < 260.dp) {
+            maxWidth * 0.54f
+        } else {
+            260.dp
+        }
+        val cardHeight = if (maxHeight * 0.46f < 340.dp) {
+            maxHeight * 0.46f
+        } else {
+            340.dp
+        }
+        // Back-to-front, with a short staggered fan-out on entry. The spring
+        // keeps a small amount of life but settles quickly instead of
+        // wobbling for a long tail.
+        for (index in (visibleCount - 1) downTo 0) {
+            val depth = index
+            val direction = if (index % 2 == 0) 1 else -1
+            val progress = remember { Animatable(0f) }
+            val fade = remember { Animatable(0f) }
+            LaunchedEffect(entered) {
+                if (entered) {
+                    delay(index * 32L)
+                    launch {
+                        fade.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(150)
+                        )
+                    }
+                    progress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = spring(
+                            dampingRatio = 0.78f,
+                            stiffness = Spring.StiffnessMedium
+                        )
+                    )
+                } else {
+                    progress.snapTo(0f)
+                    fade.snapTo(0f)
+                }
+            }
+            SelectedContentCard(
+                uriProvider = contents[index],
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer {
+                        val value = progress.value
+                        translationX = direction * depth * 16.dp.toPx() * value
+                        translationY = -depth * 12.dp.toPx() * value
+                        rotationZ = direction * depth * 2.8f * value
+                        val scale = 0.86f + 0.14f * value
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = fade.value.coerceIn(0f, 1f)
+                    }
+                    .size(cardWidth, cardHeight),
+                contentScale = ContentScale.Crop
+            )
+        }
+    }
+}
+
+@Composable
+private fun FlatSelectionRow(
+    contents: List<UriProvider>,
+    modifier: Modifier = Modifier,
+) {
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        val cardWidth = if (maxWidth * 0.62f < 280.dp) {
+            maxWidth * 0.62f
+        } else {
+            280.dp
+        }
+        val cardHeight = if (maxHeight * 0.42f < 360.dp) {
+            maxHeight * 0.42f
+        } else {
+            360.dp
+        }
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            itemsIndexed(contents) { index, uriProvider ->
+                val progress by animateFloatAsState(
+                    targetValue = if (entered) 1f else 0f,
+                    animationSpec = tween(
+                        durationMillis = 320,
+                        delayMillis = index * 35,
+                        easing = FastOutSlowInEasing
+                    ),
+                    label = "flat_card_enter_$index"
+                )
+                SelectedContentCard(
+                    uriProvider = uriProvider,
+                    modifier = Modifier
+                        .size(cardWidth, cardHeight)
+                        .graphicsLayer {
+                            alpha = progress
+                            val scale = 0.9f + 0.1f * progress
+                            scaleX = scale
+                            scaleY = scale
+                            translationY = (1f - progress) * 26.dp.toPx()
+                        },
+                    contentScale = ContentScale.Crop,
+                    showShadow = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectedContentCard(
+    uriProvider: UriProvider,
+    modifier: Modifier = Modifier,
+    contentScale: ContentScale,
+    showShadow: Boolean = true,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Box(
+        modifier = modifier
+            .then(
+                if (showShadow) {
+                    Modifier.shadow(elevation = 20.dp, shape = shape, clip = false)
+                } else {
+                    Modifier
+                }
+            )
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface, shape)
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                shape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        val isAudio = uriProvider.isAudioType()
+        val isFile = uriProvider is MediaStoreDataUri &&
+                !uriProvider.isImageType() &&
+                !uriProvider.isVideoType() &&
+                !isAudio
+        if (isAudio || isFile) {
+            Box(
+                modifier = Modifier
+                    .size(96.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    modifier = Modifier.size(48.dp),
+                    painter = painterResource(
+                        if (isAudio) {
+                            xcj.app.compose_share.R.drawable.ic_audiotrack_24
+                        } else {
+                            xcj.app.compose_share.R.drawable.ic_insert_drive_file_24
+                        }
+                    ),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            AnyImage(
+                modifier = Modifier.fillMaxSize(),
+                model = uriProvider.provideUri(),
+                contentScale = contentScale
+            )
+        }
+        if (uriProvider.isVideoType()) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .background(
+                        androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f),
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    modifier = Modifier.size(24.dp),
+                    painter = painterResource(
+                        xcj.app.compose_share.R.drawable.ic_slow_motion_video_24
+                    ),
+                    contentDescription = null,
+                    tint = androidx.compose.ui.graphics.Color.White
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -334,82 +802,160 @@ private fun ContentSelectPromptContent(
     onUseSystemImplClick: () -> Unit,
     onUseAppImplClick: () -> Unit,
 ) {
+    val promptShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     Column(
-        modifier = modifier.padding(
-            12.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(promptShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.965f),
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f)
+                    )
+                )
+            )
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+            )
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 14.dp)
+            .navigationBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
             text = stringResource(xcj.app.appsets.R.string.choose_implementation),
-            fontSize = 22.sp,
-            fontWeight = FontWeight.Bold
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onUseSystemImplClick)
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(MaterialTheme.shapes.extShapes.large)
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline,
-                        MaterialTheme.shapes.extShapes.large
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(xcj.app.compose_share.R.drawable.ic_settings_24),
-                    contentDescription = stringResource(xcj.app.appsets.R.string.system)
-                )
-            }
-            Column {
-                Text(text = stringResource(xcj.app.appsets.R.string.system_content_selection))
-                Text(
-                    text = stringResource(xcj.app.appsets.R.string.system_content_selection_des),
-                    fontSize = 12.sp
-                )
-            }
-        }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onUseAppImplClick)
-                .padding(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Image(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(MaterialTheme.shapes.extShapes.large)
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline,
-                        MaterialTheme.shapes.extShapes.large
-                    ),
-                painter = painterResource(xcj.app.compose_share.R.drawable.ic_launcher_foreground),
-                contentDescription = stringResource(xcj.app.appsets.R.string.system)
-            )
-            Column {
-                Text(text = stringResource(xcj.app.appsets.R.string.app_custom_content_selection))
-                Text(
-                    text = stringResource(xcj.app.appsets.R.string.app_custom_content_selection_des),
-                    fontSize = 12.sp
-                )
-                Text(
-                    text = stringResource(xcj.app.appsets.R.string.deprecated),
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-        }
+        SelectionImplementationCard(
+            icon = xcj.app.compose_share.R.drawable.ic_photo_24,
+            title = stringResource(xcj.app.appsets.R.string.system_content_selection),
+            description = stringResource(
+                xcj.app.appsets.R.string.system_content_selection_des
+            ),
+            badge = stringResource(xcj.app.appsets.R.string.recommended),
+            badgeContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            badgeContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            onClick = onUseSystemImplClick
+        )
+        SelectionImplementationCard(
+            icon = xcj.app.compose_share.R.drawable.ic_folder_24,
+            title = stringResource(xcj.app.appsets.R.string.app_custom_content_selection),
+            description = stringResource(
+                xcj.app.appsets.R.string.app_custom_content_selection_des
+            ),
+            badge = stringResource(xcj.app.appsets.R.string.deprecated),
+            badgeContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            badgeContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            onClick = onUseAppImplClick
+        )
+    }
+}
 
+@Composable
+private fun SelectionImplementationCard(
+    icon: Int,
+    title: String,
+    description: String,
+    badge: String?,
+    badgeContainerColor: androidx.compose.ui.graphics.Color,
+    badgeContentColor: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+) {
+    val hapticFeedback = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.975f else 1f,
+        animationSpec = spring(
+            dampingRatio = 0.7f,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "selection_impl_scale"
+    )
+    val shape = MaterialTheme.shapes.extraLarge
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                alpha = if (pressed) 0.92f else 1f
+            }
+            .clip(shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        shape = shape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.20f),
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(
+                modifier = Modifier.size(24.dp),
+                painter = painterResource(icon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    if (!badge.isNullOrEmpty()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = badgeContainerColor,
+                            contentColor = badgeContentColor
+                        ) {
+                            Text(
+                                text = badge,
+                                modifier = Modifier.padding(
+                                    horizontal = 8.dp,
+                                    vertical = 2.dp
+                                ),
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                modifier = Modifier.size(20.dp),
+                painter = painterResource(
+                    xcj.app.compose_share.R.drawable.ic_round_chevron_right_24
+                ),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.outlineVariant
+            )
+        }
     }
 }
 
@@ -454,23 +1000,69 @@ private fun AppImplContentSelectionContent(
     if (defaultSelectionTypeIndex == -1) {
         defaultSelectionTypeIndex = 0
     }
-    val pagerState = rememberPagerState(defaultSelectionTypeIndex) { selectionTypes.size }
-
-    val coroutineScope = rememberCoroutineScope()
-
-    var choiceSegmentedButtonSize by remember {
-        mutableStateOf(IntSize.Zero)
+    var selectedIndex by remember { mutableIntStateOf(defaultSelectionTypeIndex) }
+    var searchText by remember { mutableStateOf("") }
+    // Keep selections alive across tab switches. Each page receives its own
+    // stable list instead of creating a new remember-scoped list every time.
+    val selectedContentsByType = remember(selectionTypes) {
+        selectionTypes.associateWith { mutableStateListOf<UriProvider>() }
     }
 
-    Box(modifier = modifier) {
-        HorizontalPager(
-            state = pagerState,
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.965f),
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.92f)
+                    )
+                )
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        ) {
+            AnimatedContent(
+                modifier = Modifier.fillMaxSize(),
+                targetState = selectedIndex,
+                contentAlignment = Alignment.TopCenter,
+                transitionSpec = {
+                    (fadeIn(tween(200, delayMillis = 20)) + scaleIn(
+                        initialScale = 0.97f,
+                        animationSpec = spring(
+                            dampingRatio = 0.82f,
+                            stiffness = Spring.StiffnessMedium
+                        )
+                    ) + slideInVertically(
+                        initialOffsetY = { it / 18 },
+                        animationSpec = tween(260, easing = FastOutSlowInEasing)
+                    )).togetherWith(
+                        fadeOut(tween(130)) + scaleOut(
+                            targetScale = 0.99f,
+                            animationSpec = tween(160, easing = FastOutSlowInEasing)
+                        ) + slideOutVertically(
+                            targetOffsetY = { -it / 24 },
+                            animationSpec = tween(180, easing = FastOutSlowInEasing)
+                        )
+                    ).using(
+                        SizeTransform(
+                            clip = false,
+                            sizeAnimationSpec = { _, _ -> tween(0) }
+                        )
+                    )
+                },
+                label = "selection_page_switch"
         ) { index ->
-            val tabSelectionType = selectionTypes[index]
+                val tabSelectionType = selectionTypes.getOrNull(index) ?: return@AnimatedContent
             when (tabSelectionType) {
                 ContentSelectionTypes.CAMERA -> {
                     CameraContentSelection(
-                        choiceSegmentedButtonSize = choiceSegmentedButtonSize,
+                        choiceSegmentedButtonSize = IntSize.Zero,
                         request = contentSelectionRequest,
                         onContentSelected = onContentSelected
                     )
@@ -478,7 +1070,7 @@ private fun AppImplContentSelectionContent(
 
                 ContentSelectionTypes.LOCATION -> {
                     LocationContentSelection(
-                        choiceSegmentedButtonSize = choiceSegmentedButtonSize,
+                        choiceSegmentedButtonSize = IntSize.Zero,
                         request = contentSelectionRequest,
                         onContentSelected = onContentSelected
                     )
@@ -486,106 +1078,212 @@ private fun AppImplContentSelectionContent(
 
                 ContentSelectionTypes.IMAGE -> {
                     PictureContentSelection(
-                        choiceSegmentedButtonSize = choiceSegmentedButtonSize,
+                        choiceSegmentedButtonSize = IntSize.Zero,
                         request = contentSelectionRequest,
+                        searchText = searchText,
+                        selectedContents = selectedContentsByType.getValue(tabSelectionType),
                         onContentSelected = onContentSelected
                     )
                 }
 
                 ContentSelectionTypes.VIDEO -> {
                     VideoContentSelection(
-                        choiceSegmentedButtonSize = choiceSegmentedButtonSize,
+                        choiceSegmentedButtonSize = IntSize.Zero,
                         request = contentSelectionRequest,
+                        searchText = searchText,
+                        selectedContents = selectedContentsByType.getValue(tabSelectionType),
                         onContentSelected = onContentSelected
                     )
                 }
 
                 ContentSelectionTypes.AUDIO -> {
                     AudioContentSelection(
-                        choiceSegmentedButtonSize = choiceSegmentedButtonSize,
+                        choiceSegmentedButtonSize = IntSize.Zero,
                         request = contentSelectionRequest,
+                        searchText = searchText,
+                        selectedContents = selectedContentsByType.getValue(tabSelectionType),
                         onContentSelected = onContentSelected
                     )
                 }
 
                 ContentSelectionTypes.FILE -> {
                     FileContentSelection(
-                        choiceSegmentedButtonSize = choiceSegmentedButtonSize,
+                        choiceSegmentedButtonSize = IntSize.Zero,
                         request = contentSelectionRequest,
+                        searchText = searchText,
+                        selectedContents = selectedContentsByType.getValue(tabSelectionType),
                         onContentSelected = onContentSelected
                     )
                 }
             }
         }
-        val isSystemInDarkTheme = isSystemInDarkTheme()
-        val gradientColors = listOf(
-            androidx.compose.ui.graphics.Color.Transparent,
-            if (isSystemInDarkTheme) {
-                androidx.compose.ui.graphics.Color.Black
-            } else {
-                androidx.compose.ui.graphics.Color.White
-            }
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = gradientColors,
-                        startY = 0f,
-                        endY = Float.POSITIVE_INFINITY
-                    )
+            // Tabs float vertically on the left; every page reserves
+            // SelectionSideTabSpace so its content starts to the right of the rail.
+            SelectionSideTabRail(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 10.dp),
+                selectionTypes = selectionTypes,
+                selectedIndex = selectedIndex,
+                onSelect = { index -> selectedIndex = index }
+            )
+            val currentSelectionType = selectionTypes.getOrNull(selectedIndex)
+            val showSearch = currentSelectionType == ContentSelectionTypes.IMAGE ||
+                    currentSelectionType == ContentSelectionTypes.VIDEO ||
+                    currentSelectionType == ContentSelectionTypes.AUDIO ||
+                    currentSelectionType == ContentSelectionTypes.FILE
+            androidx.compose.animation.AnimatedVisibility(
+                visible = showSearch,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(),
+                enter = fadeIn(tween(160)) + slideInVertically(
+                    initialOffsetY = { -it / 3 },
+                    animationSpec = tween(240, easing = FastOutSlowInEasing)
+                ),
+                exit = fadeOut(tween(110)) + slideOutVertically(
+                    targetOffsetY = { -it / 3 },
+                    animationSpec = tween(180, easing = FastOutSlowInEasing)
                 )
-        ) {
-            if (selectionTypes.size > 1) {
-                val tabsScrollState = rememberScrollState()
-
-                val buttonSize = remember {
-                    mutableStateOf(IntSize.Zero)
-                }
-
-                LaunchedEffect(pagerState.currentPage) {
-                    tabsScrollState.animateScrollTo(buttonSize.value.width * pagerState.currentPage)
-                }
-
-                Row(
+            ) {
+                Box(
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .onSizeChanged {
-                            choiceSegmentedButtonSize = it
-                        }
-                        .horizontalScroll(tabsScrollState),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .fillMaxWidth()
+                        .padding(top = 12.dp, bottom = 8.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Spacer(modifier = Modifier.width(12.dp))
-                    selectionTypes.forEachIndexed { index, selectionType ->
-                        FilterChip(
-                            selected = index == pagerState.currentPage,
-                            onClick = {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(index)
-                                }
-                            },
-                            label = { Text(text = getTabName(selectionType)) },
-                            shape = CircleShape,
-                            leadingIcon = if (index == pagerState.currentPage) {
-                                {
-                                    Icon(
-                                        painterResource(xcj.app.compose_share.R.drawable.ic_round_check_24),
-                                        null
-                                    )
-                                }
-                            } else null
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
+                    SelectionSearchPill(
+                        modifier = Modifier
+                            .fillMaxWidth(0.68f)
+                            .widthIn(max = 300.dp)
+                            .height(44.dp),
+                        value = searchText,
+                        onValueChange = { searchText = it }
+                    )
                 }
             }
         }
     }
 }
 
+@Composable
+private fun SelectionSideTabRail(
+    modifier: Modifier = Modifier,
+    selectionTypes: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    val hapticFeedback = LocalHapticFeedback.current
+    Surface(
+        modifier = modifier.width(56.dp),
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.38f)
+        )
+    ) {
+        LazyColumn(
+            modifier = Modifier.heightIn(max = 360.dp),
+            contentPadding = PaddingValues(horizontal = 5.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            itemsIndexed(selectionTypes) { index, selectionType ->
+                val selected = index == selectedIndex
+                val containerColor by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (selected) {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                    } else {
+                        androidx.compose.ui.graphics.Color.Transparent
+                    },
+                    animationSpec = tween(160),
+                    label = "side_tab_container"
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(containerColor)
+                        .clickable {
+                            hapticFeedback.performHapticFeedback(
+                                HapticFeedbackType.TextHandleMove
+                            )
+                            onSelect(index)
+                        }
+                        .padding(vertical = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = getTabName(selectionType),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SelectionSearchPill(
+    modifier: Modifier = Modifier,
+    value: String,
+    onValueChange: (String) -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.94f))
+            .border(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                CircleShape
+            )
+            .padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            modifier = Modifier.size(16.dp),
+            painter = painterResource(
+                xcj.app.compose_share.R.drawable.ic_round_search_24
+            ),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = stringResource(xcj.app.appsets.R.string.search),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            BasicTextField(
+                modifier = Modifier.fillMaxWidth(),
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = LocalTextStyle.current.copy(
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface)
+            )
+        }
+    }
+}
 
 @Composable
 private fun CameraContentSelection(
@@ -595,11 +1293,26 @@ private fun CameraContentSelection(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val hapticFeedback = LocalHapticFeedback.current
     val cameraComponents = remember {
         CameraComponents().apply {
             prepare(context)
         }
+    }
+    var hasCameraPermission by remember {
+        mutableStateOf(
+            PlatformUseCase.hasPlatformPermissions(
+                context,
+                listOf(Manifest.permission.CAMERA)
+            )
+        )
+    }
+    var cameraPreviewEnabled by remember {
+        mutableStateOf(false)
+    }
+    var isCapturing by remember {
+        mutableStateOf(false)
     }
     var capturedPictureFile by remember {
         mutableStateOf<File?>(null)
@@ -607,200 +1320,298 @@ private fun CameraContentSelection(
     var capturedPictureIsSelect by remember {
         mutableStateOf(false)
     }
-    var swipeableState by remember {
-        mutableStateOf<DragValue>(DragValue.Start)
+    val previewAlpha by animateFloatAsState(
+        targetValue = if (cameraPreviewEnabled) 1f else 0f,
+        animationSpec = tween(320),
+        label = "camera_preview_alpha"
+    )
+
+    val discardCapturedPicture: () -> Unit = {
+        val pictureFile = capturedPictureFile
+        capturedPictureFile = null
+        capturedPictureIsSelect = false
+        if (pictureFile != null && pictureFile.exists()) {
+            pictureFile.delete()
+        }
     }
-    val alphaAnimation = remember {
-        AnimationState(1f)
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasCameraPermission = PlatformUseCase.hasPlatformPermissions(
+                    context,
+                    listOf(Manifest.permission.CAMERA)
+                )
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
     }
-    var hasCameraPermission by remember {
-        mutableStateOf(false)
+    DisposableEffect(lifecycleOwner, hasCameraPermission) {
+        if (hasCameraPermission) {
+            cameraComponents.bindToLifecycle(lifecycleOwner)
+        }
+        onDispose {
+            cameraComponents.stopCamera()
+        }
     }
-    LaunchedEffect(true) {
-        hasCameraPermission = PlatformUseCase.hasPlatformPermissions(
-            context,
-            listOf(Manifest.permission.CAMERA)
-        )
+    LaunchedEffect(cameraPreviewEnabled, hasCameraPermission, capturedPictureFile) {
+        if (cameraPreviewEnabled && hasCameraPermission && capturedPictureFile == null) {
+            cameraComponents.startCamera()
+        } else {
+            // Let the preview fade before releasing the camera; restarting is
+            // cheap and an immediate stop caused a visible black flash.
+            delay(300)
+            if (!cameraPreviewEnabled || !hasCameraPermission || capturedPictureFile != null) {
+                cameraComponents.stopCamera()
+            }
+        }
     }
     DisposableEffect(Unit) {
         onDispose {
             cameraComponents.close()
-            if (capturedPictureIsSelect) {
-                val pictureFile = capturedPictureFile
-                if (pictureFile != null && pictureFile.exists()) {
-                    pictureFile.delete()
-                }
+            if (!capturedPictureIsSelect) {
+                capturedPictureFile?.takeIf { it.exists() }?.delete()
             }
+            capturedPictureFile = null
         }
     }
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(4.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    BackHandler(enabled = capturedPictureFile != null) {
+        discardCapturedPicture()
+    }
 
-        Box(
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.5f to androidx.compose.ui.graphics.Color.Transparent,
+                        1f to MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                    )
+                )
+                .padding(
+                    start = SelectionSideTabSpace + 8.dp,
+                    top = 12.dp,
+                    end = 8.dp,
+                    bottom = with(density) { choiceSegmentedButtonSize.height.toDp() } + 12.dp
+                ),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                AndroidView(
-                    modifier = Modifier
-                        .fillMaxSize(),
-                    factory = {
-                        val preview = PreviewView(it)
-                        preview.setImplementationMode(ImplementationMode.COMPATIBLE)
-                        //change to texture view
-                        preview.setBackgroundColor(Color.TRANSPARENT)
-                        preview
-                    }
-                ) {
-                    cameraComponents.bindToLifecycle(lifecycleOwner)
-                    cameraComponents.attachPreview(it)
-                }
-                if (swipeableState != DragValue.End) {
-                    Box(
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .clip(MaterialTheme.shapes.extraLarge)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.32f))
+                    .border(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        MaterialTheme.shapes.extraLarge
+                    ),
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    AndroidView(
                         modifier = Modifier
                             .fillMaxSize()
-                            .graphicsLayer {
-                                alpha = alphaAnimation.value
+                            .graphicsLayer { alpha = previewAlpha },
+                        factory = {
+                            PreviewView(it).apply {
+                                // SurfaceView would be faster, but TextureView is
+                                // required so the preview can be clipped to the
+                                // rounded card.
+                                setImplementationMode(ImplementationMode.COMPATIBLE)
+                                setBackgroundColor(Color.TRANSPARENT)
+                                scaleType = PreviewView.ScaleType.FILL_CENTER
+                            }.also { preview ->
+                                cameraComponents.attachPreview(preview)
                             }
-                            .background(MaterialTheme.colorScheme.surface),
-                        contentAlignment = Alignment.Center
+                        }
+                    )
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !cameraPreviewEnabled || !hasCameraPermission,
+                        enter = fadeIn(tween(220)),
+                        exit = fadeOut(tween(300))
                     ) {
-
-                        Column(
-                            modifier = Modifier.animateContentSize(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                                            MaterialTheme.colorScheme.surface.copy(alpha = 0.68f)
+                                        )
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(stringResource(xcj.app.appsets.R.string.slide_to_enable_camera_preview))
-                            if (!hasCameraPermission) {
+                            Column(
+                                modifier = Modifier.animateContentSize(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Icon(
+                                    modifier = Modifier.size(42.dp),
+                                    painter = painterResource(
+                                        xcj.app.compose_share.R.drawable.ic_camera_24
+                                    ),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 Text(
                                     text = stringResource(
-                                        xcj.app.appsets.R.string.no_x_permission,
-                                        stringResource(xcj.app.appsets.R.string.camera)
+                                        xcj.app.appsets.R.string.enable_camera_preview_hint
                                     ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.clickable(
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (!hasCameraPermission) {
+                                    FilledTonalButton(
+                                        colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                                alpha = 0.6f
+                                            ),
+                                            contentColor = MaterialTheme.colorScheme.onSurface
+                                        ),
                                         onClick = {
-
+                                            PlatformUseCase.requestPermission(
+                                                context,
+                                                listOf(Manifest.permission.CAMERA)
+                                            )
                                         }
-                                    )
-                                )
+                                    ) {
+                                        Text(
+                                            text = stringResource(
+                                                xcj.app.appsets.R.string.no_x_permission,
+                                                stringResource(xcj.app.appsets.R.string.camera)
+                                            ),
+                                            fontSize = 12.sp
+                                        )
+                                    }
+                                }
                             }
-
                         }
                     }
                 }
-            }
-        }
-
-        Box(Modifier.fillMaxWidth()) {
-            Box(modifier = Modifier.align(Alignment.TopStart)) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = capturedPictureFile != null,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        AnyImage(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .background(
-                                    MaterialTheme.colorScheme.primaryContainer,
-                                    MaterialTheme.shapes.extraLarge
-                                )
-                                .clip(MaterialTheme.shapes.extraLarge)
-                                .border(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outline,
-                                    MaterialTheme.shapes.extraLarge
-                                )
-                                .clickable {
-                                    val pictureFile = capturedPictureFile
-                                    if (pictureFile == null) {
-                                        return@clickable
-                                    }
-                                    val uriProvider = UriProvider.fromFile(pictureFile)
-                                    if (uriProvider == null) {
-                                        return@clickable
-                                    }
-                                    capturedPictureIsSelect = true
-                                    val selectedContents = listOf(uriProvider)
-                                    val results =
-                                        ContentSelectionResult.RichMediaContentSelectionResult(
-                                            request,
-                                            ContentSelectionTypes.IMAGE
-                                        ) {
-                                            selectedContents
-                                        }
-                                    onContentSelected(results)
-                                },
-                            model = capturedPictureFile
+                PreviewTogglePill(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp),
+                    text = stringResource(xcj.app.appsets.R.string.camera_preview),
+                    checked = cameraPreviewEnabled,
+                    onCheckedChange = { enabled ->
+                        hapticFeedback.performHapticFeedback(
+                            if (enabled) HapticFeedbackType.ToggleOn
+                            else HapticFeedbackType.ToggleOff
                         )
-                        DesignVDivider(modifier = Modifier.height(32.dp))
-                        Text(
-                            text = stringResource(xcj.app.appsets.R.string.delete),
-                            modifier = Modifier.clickable(
-                                onClick = {
-                                    coroutineScope.launch(Dispatchers.IO) {
-                                        capturedPictureFile?.delete()
-                                        capturedPictureFile = null
-                                    }
-                                }
-                            )
-                        )
-                    }
-                }
-            }
-            Box(modifier = Modifier.align(Alignment.TopCenter)) {
-                SwipeContainer(
-                    onDragValueChanged = { dragValue ->
-                        if (swipeableState == dragValue) {
-                            return@SwipeContainer
-                        }
-                        swipeableState = dragValue
-                        if (dragValue == DragValue.End) {
-                            cameraComponents.startCamera()
-                        } else {
-                            cameraComponents.stopCamera()
-                        }
-                        coroutineScope.launch {
-                            alphaAnimation.animateTo(
-                                if (swipeableState == DragValue.Start) {
-                                    1f
-                                } else {
-                                    0f
-                                }, tween(350)
-                            )
-                        }
-                    },
-                    dragContent = {
-                        IconButton(
-                            onClick = {
-                                if (swipeableState != DragValue.End) {
-                                    return@IconButton
-                                }
-                                cameraComponents.takePicture { pictureFile ->
-                                    capturedPictureFile = pictureFile
-                                }
-                            }
-                        ) {
-                            Icon(
-                                painter = painterResource(xcj.app.compose_share.R.drawable.ic_camera_24),
-                                contentDescription = "camera_capture"
+                        cameraPreviewEnabled = enabled
+                        if (enabled && !hasCameraPermission) {
+                            PlatformUseCase.requestPermission(
+                                context,
+                                listOf(Manifest.permission.CAMERA)
                             )
                         }
                     }
                 )
             }
+
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = cameraPreviewEnabled && hasCameraPermission,
+                    enter = fadeIn(tween(180)) + scaleIn(
+                        initialScale = 0.9f,
+                        animationSpec = spring(
+                            dampingRatio = 0.8f,
+                            stiffness = Spring.StiffnessMedium
+                        )
+                    ),
+                    exit = fadeOut(tween(120)) + scaleOut(targetScale = 0.94f)
+                ) {
+                    Surface(
+                        modifier = Modifier
+                            .size(66.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                enabled = !isCapturing
+                            ) {
+                                if (isCapturing || !cameraPreviewEnabled || !hasCameraPermission) {
+                                    return@clickable
+                                }
+                                isCapturing = true
+                                cameraComponents.takePicture(
+                                    onPictureTaken = { pictureFile ->
+                                        val previousPicture = capturedPictureFile
+                                        capturedPictureFile = pictureFile
+                                        capturedPictureIsSelect = false
+                                        isCapturing = false
+                                        if (previousPicture != null &&
+                                            previousPicture != pictureFile
+                                        ) {
+                                            previousPicture.delete()
+                                        }
+                                    },
+                                    onCaptureError = {
+                                        isCapturing = false
+                                    }
+                                )
+                            },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        contentColor = MaterialTheme.colorScheme.surface
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isCapturing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.surface
+                                )
+                            } else {
+                                Icon(
+                                    modifier = Modifier.size(30.dp),
+                                    painter = painterResource(
+                                        xcj.app.compose_share.R.drawable.ic_camera_24
+                                    ),
+                                    contentDescription = "camera_capture"
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        capturedPictureFile?.let { pictureFile ->
+            CapturedPicturePreview(
+                file = pictureFile,
+                onDiscard = discardCapturedPicture,
+                onUse = {
+                    val uriProvider = UriProvider.fromFile(pictureFile)
+                    if (uriProvider != null) {
+                        capturedPictureIsSelect = true
+                        capturedPictureFile = null
+                        val selectedContents = listOf(uriProvider)
+                        val results =
+                            RichMediaContentSelectionResult(
+                                request,
+                                ContentSelectionTypes.IMAGE
+                            ) {
+                                selectedContents
+                            }
+                        onContentSelected(results)
+                    }
+                }
+            )
         }
     }
 }
@@ -811,127 +1622,330 @@ private fun LocationContentSelection(
     request: ContentSelectionRequest,
     onContentSelected: (ContentSelectionResult<*>) -> Unit,
 ) {
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
-    var swipeableState by remember {
-        mutableStateOf<DragValue>(DragValue.Start)
-    }
-    val alphaAnimation = remember {
-        AnimationState(1f)
-    }
-    var hasLocationPermission by remember {
-        mutableStateOf(false)
-    }
-    LaunchedEffect(true) {
-        hasLocationPermission = PlatformUseCase.hasPlatformPermissions(
-            context,
-            listOf(
-                Manifest.permission.ACCESS_FINE_LOCATION,
-                Manifest.permission.ACCESS_COARSE_LOCATION
-            )
-        )
-    }
+    val density = LocalDensity.current
+    val hapticFeedback = LocalHapticFeedback.current
+    var isPreviewEnabled by remember { mutableStateOf(false) }
+    val address = "四川省成都市武侯区锦悦西路2"
+    val coordinate = "104.066284, 30.572938"
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(4.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+            .background(
+                Brush.verticalGradient(
+                    0.5f to androidx.compose.ui.graphics.Color.Transparent,
+                    1f to MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)
+                )
+            )
+            .padding(
+                start = SelectionSideTabSpace + 8.dp,
+                top = 12.dp,
+                end = 8.dp,
+                bottom = with(density) { choiceSegmentedButtonSize.height.toDp() } + 12.dp
+            ),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f),
+                .weight(1f)
+                .clip(MaterialTheme.shapes.extraLarge)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.32f))
+                .border(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    MaterialTheme.shapes.extraLarge
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val step = 42.dp.toPx()
+                var x = 0f
+                while (x <= size.width) {
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(x, 0f),
+                        end = Offset(x, size.height),
+                        strokeWidth = 1f
+                    )
+                    x += step
+                }
+                var y = 0f
+                while (y <= size.height) {
+                    drawLine(
+                        color = gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1f
+                    )
+                    y += step
+                }
+            }
 
-                if (swipeableState != DragValue.End) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                alpha = alphaAnimation.value
-                            }
-                            .background(MaterialTheme.colorScheme.surface),
-                        contentAlignment = Alignment.Center
+            Icon(
+                modifier = Modifier.size(42.dp),
+                painter = painterResource(
+                    xcj.app.compose_share.R.drawable.ic_location_on_24
+                ),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface
+            )
+
+            PreviewTogglePill(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(12.dp),
+                text = stringResource(xcj.app.appsets.R.string.location_preview),
+                checked = isPreviewEnabled,
+                containerAlpha = 0.68f,
+                onCheckedChange = { enabled ->
+                    hapticFeedback.performHapticFeedback(
+                        if (enabled) HapticFeedbackType.ToggleOn
+                        else HapticFeedbackType.ToggleOff
+                    )
+                    isPreviewEnabled = enabled
+                }
+            )
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = isPreviewEnabled,
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp),
+                enter = fadeIn(tween(180)) + slideInVertically(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing),
+                    initialOffsetY = { -it / 6 }
+                ),
+                exit = fadeOut(tween(120))
+            ) {
+                Surface(
+                    modifier = Modifier.widthIn(max = 200.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.animateContentSize(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Text(text = stringResource(xcj.app.appsets.R.string.slide_to_enable_location_preview))
-                            if (!hasLocationPermission) {
-                                Text(
-                                    text = stringResource(
-                                        xcj.app.appsets.R.string.no_x_permission,
-                                        stringResource(xcj.app.appsets.R.string.location)
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.clickable(
-                                        onClick = {
-
-                                        }
-                                    ),
-
-                                    )
-                            }
-
+                            Icon(
+                                modifier = Modifier.size(16.dp),
+                                painter = painterResource(
+                                    xcj.app.compose_share.R.drawable.ic_home_24
+                                ),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = address,
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
+                        Text(
+                            text = coordinate,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
         }
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Box(Modifier.align(Alignment.TopCenter)) {
-                SwipeContainer(
-                    onDragValueChanged = { dragValue ->
-                        if (swipeableState == dragValue) {
-                            return@SwipeContainer
-                        }
-                        swipeableState = dragValue
-                        if (dragValue == DragValue.End) {
 
-                        } else {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            FilledTonalButton(
+                enabled = isPreviewEnabled,
+                onClick = {
+                    val locationInfo =
+                        ContentSelectionResult.LocationContentSelectionResult.LocationInfo(
+                            coordinate = coordinate,
+                            info = address
+                        )
+                    val results =
+                        ContentSelectionResult.LocationContentSelectionResult(
+                            request,
+                            ContentSelectionTypes.LOCATION
+                        ) {
+                            locationInfo
+                        }
+                    onContentSelected(results)
+                },
+                shape = CircleShape,
+                colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                )
+            ) {
+                Icon(
+                    modifier = Modifier.size(18.dp),
+                    painter = painterResource(
+                        xcj.app.compose_share.R.drawable.ic_location_on_24
+                    ),
+                    contentDescription = null
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(text = stringResource(xcj.app.appsets.R.string.select_location))
+            }
+        }
+    }
+}
 
-                        }
-                        coroutineScope.launch {
-                            alphaAnimation.animateTo(
-                                if (swipeableState == DragValue.Start) {
-                                    1f
-                                } else {
-                                    0f
-                                }, tween(350)
-                            )
-                        }
-                    },
-                    dragContent = {
-                        IconButton(onClick = {
-                            if (swipeableState != DragValue.End) {
-                                return@IconButton
-                            }
-                            val locationInfo =
-                                ContentSelectionResult.LocationContentSelectionResult.LocationInfo(
-                                    coordinate = "104.066284,30.572938",
-                                    info = "四川省成都市武侯区锦悦西路2"
-                                )
-                            val results = ContentSelectionResult.LocationContentSelectionResult(
-                                request,
-                                ContentSelectionTypes.LOCATION
-                            ) {
-                                locationInfo
-                            }
-                            onContentSelected(results)
-                        }) {
-                            Icon(
-                                painter = painterResource(xcj.app.compose_share.R.drawable.ic_location_on_24),
-                                contentDescription = "location"
-                            )
-                        }
-                    }
+@Composable
+private fun PreviewTogglePill(
+    modifier: Modifier = Modifier,
+    text: String,
+    checked: Boolean,
+    containerAlpha: Float = 0.90f,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = containerAlpha),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = androidx.compose.foundation.BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 12.dp, top = 4.dp, end = 6.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1
+            )
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange
+            )
+        }
+    }
+}
+
+@Composable
+private fun CapturedPicturePreview(
+    file: File,
+    onDiscard: () -> Unit,
+    onUse: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(androidx.compose.ui.graphics.Color.Black)
+    ) {
+        AnyImage(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = 16.dp, bottom = 90.dp),
+            model = file,
+            contentScale = ContentScale.Fit
+        )
+        Surface(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 16.dp, top = 16.dp),
+            shape = CircleShape,
+            color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+            contentColor = androidx.compose.ui.graphics.Color.White
+        ) {
+            IconButton(onClick = onDiscard) {
+                Icon(
+                    modifier = Modifier.size(22.dp),
+                    painter = painterResource(
+                        xcj.app.compose_share.R.drawable.ic_arrow_back_24
+                    ),
+                    contentDescription = "back"
                 )
             }
         }
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            SelectionActionPill(
+                modifier = Modifier.width(140.dp),
+                text = stringResource(xcj.app.appsets.R.string.retake),
+                onClick = onDiscard
+            )
+            SelectionActionPill(
+                modifier = Modifier.width(140.dp),
+                text = stringResource(xcj.app.appsets.R.string.use_photo),
+                onClick = onUse
+            )
+        }
+    }
+}
+
+
+private fun List<UriProvider>.filterContentsBySearch(query: String): List<UriProvider> {
+    if (query.isEmpty()) {
+        return this
+    }
+    return filter {
+        it !is MediaStoreDataUri || it.displayName?.contains(query, true) == true
+    }
+}
+
+@Composable
+private fun SelectionSearchContentAnimation(
+    searchText: String,
+    modifier: Modifier = Modifier,
+    content: @Composable (query: String) -> Unit,
+) {
+    var activeQuery by remember { mutableStateOf(searchText) }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(searchText) {
+        if (searchText == activeQuery) {
+            return@LaunchedEffect
+        }
+        progress.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 110)
+        )
+        activeQuery = searchText
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = 240,
+                easing = FastOutSlowInEasing
+            )
+        )
+    }
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val value = progress.value
+                val scale = 0.985f + 0.015f * value
+                scaleX = scale
+                scaleY = scale
+                translationY = (1f - value) * 8.dp.toPx()
+                alpha = value.coerceIn(0f, 1f)
+            }
+    ) {
+        content(activeQuery)
     }
 }
 
@@ -940,6 +1954,8 @@ private fun LocationContentSelection(
 private fun PictureContentSelection(
     choiceSegmentedButtonSize: IntSize,
     request: ContentSelectionRequest,
+    searchText: String,
+    selectedContents: MutableList<UriProvider>,
     onContentSelected: (ContentSelectionResult<*>) -> Unit,
 ) {
 
@@ -958,26 +1974,6 @@ private fun PictureContentSelection(
         contentSelectionResultsProvider.load(context, false)
     }
 
-    val selectedContents = remember {
-        mutableStateListOf<UriProvider>()
-    }
-    var searchText by remember {
-        mutableStateOf("")
-    }
-    var isSearchMode by remember {
-        mutableStateOf(false)
-    }
-    val filteredContentUrls by remember {
-        derivedStateOf {
-            contentUris.filter {
-                if (it is MediaStoreDataUri) {
-                    it.displayName?.contains(searchText, true) == true
-                } else {
-                    true
-                }
-            }
-        }
-    }
     var boxSize by remember {
         mutableStateOf(IntSize.Zero)
     }
@@ -989,7 +1985,9 @@ private fun PictureContentSelection(
     val itemHeightDp by remember {
         derivedStateOf {
             with(density) {
-                (boxSize.width.toDp() - 2.dp * gridCount * 2) / gridCount
+                val availableWidth = boxSize.width.toDp() -
+                        SelectionSideTabSpace - 8.dp
+                (availableWidth - 2.dp * gridCount * 2) / gridCount
             }
         }
     }
@@ -1002,85 +2000,135 @@ private fun PictureContentSelection(
         contentAlignment = Alignment.Center
     )
     {
+        VerticalOverscrollBox2(modifier = Modifier.fillMaxSize()) {
+            SelectionSearchContentAnimation(searchText = searchText) { query ->
+                val visibleContents = contentUris.filterContentsBySearch(query)
         LazyVerticalGrid(
             columns = GridCells.Fixed(gridCount),
             modifier = Modifier.fillMaxSize(),
             state = gridState,
-            contentPadding = PaddingValues(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 150.dp)
+            contentPadding = PaddingValues(
+                start = SelectionSideTabSpace + 4.dp,
+                top = 64.dp,
+                end = 4.dp,
+                bottom = 96.dp
+            )
         ) {
             items(
-                items = filteredContentUrls
+                items = visibleContents
             ) { contentUriProvider ->
                 Box(
-                    modifier = Modifier
-                        .padding(2.dp)
-                        .animateItem()
+                    modifier = Modifier.padding(2.dp)
                 ) {
+                    val isSelected = selectedContents.any { it == contentUriProvider }
+                    val itemShape = RoundedCornerShape(12.dp)
+                    val itemScale by animateFloatAsState(
+                        targetValue = if (isSelected) 0.96f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = 0.58f,
+                            stiffness = Spring.StiffnessMediumLow
+                        ),
+                        label = "picture_selected_scale"
+                    )
+                    val itemBorderColor by androidx.compose.animation.animateColorAsState(
+                        targetValue = if (isSelected) {
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        },
+                        animationSpec = tween(160),
+                        label = "picture_selected_border"
+                    )
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .animateContentSize()
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        val itemClipShape = calculateItemClipShape(
-                            itemHeightDp,
-                            selectedContents,
-                            contentUriProvider
-                        )
-                        AnyImage(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(itemHeightDp)
-                                .clip(itemClipShape)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, itemClipShape)
-                                .clickable(
-                                    onClick = {
-                                        val selectionTypeMaxCount =
-                                            request.selectionTypeMaxCount(ContentSelectionTypes.IMAGE)
-                                        val isSelected =
-                                            selectedContents.firstOrNull { it == contentUriProvider } != null
-                                        if (isSelected) {
-                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.ToggleOff)
-                                            selectedContents.removeIf { it == contentUriProvider }
-                                        } else if (selectionTypeMaxCount == 1) {
-                                            selectedContents.clear()
-                                            selectedContents.add(contentUriProvider)
-                                        } else if (selectedContents.size >= selectionTypeMaxCount) {
-                                            return@clickable
-                                        } else {
-                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.ToggleOn)
-                                            selectedContents.add(contentUriProvider)
-                                        }
+                        Box {
+                            AnyImage(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(itemHeightDp)
+                                    .graphicsLayer {
+                                        scaleX = itemScale
+                                        scaleY = itemScale
                                     }
+                                    .clip(itemShape)
+                                    .border(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = itemBorderColor,
+                                        shape = itemShape
+                                    )
+                                    .clickable(
+                                        onClick = {
+                                            val selectionTypeMaxCount =
+                                                request.selectionTypeMaxCount(ContentSelectionTypes.IMAGE)
+                                            if (isSelected) {
+                                                hapticFeedback.performHapticFeedback(
+                                                    HapticFeedbackType.ToggleOff
+                                                )
+                                                selectedContents.removeIf { it == contentUriProvider }
+                                            } else if (selectionTypeMaxCount == 1) {
+                                                selectedContents.clear()
+                                                selectedContents.add(contentUriProvider)
+                                            } else if (selectedContents.size >= selectionTypeMaxCount) {
+                                                return@clickable
+                                            } else {
+                                                hapticFeedback.performHapticFeedback(
+                                                    HapticFeedbackType.ToggleOn
+                                                )
+                                                selectedContents.add(contentUriProvider)
+                                            }
+                                        }
+                                    ),
+                                model = contentUriProvider.provideUri()
+                            )
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = isSelected,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp),
+                                enter = fadeIn(tween(120)) + scaleIn(
+                                    initialScale = 0.4f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.55f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
                                 ),
-                            model = contentUriProvider.provideUri()
-                        )
-                        if (isSearchMode) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth()
+                                exit = fadeOut(tween(90)) + scaleOut(targetScale = 0.6f)
                             ) {
-                                val mediaStoreWrapper =
-                                    (contentUriProvider as? MediaStoreDataUri)
-                                Text(
-                                    text = mediaStoreWrapper?.displayName ?: "",
-                                    fontSize = 12.sp,
-                                    modifier = Modifier,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = mediaStoreWrapper?.sizeReadable ?: "",
-                                    fontSize = 12.sp
-                                )
+                                Surface(
+                                    modifier = Modifier.size(22.dp),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                    contentColor = MaterialTheme.colorScheme.surface
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            modifier = Modifier.size(15.dp),
+                                            painter = painterResource(
+                                                xcj.app.compose_share.R.drawable.ic_round_check_24
+                                            ),
+                                            contentDescription = null
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        if (
-            contentUris.isEmpty()
-        ) {
-            Text(stringResource(xcj.app.appsets.R.string.there_is_nothing_here))
+            }
+        }
+        if (contentUris.isEmpty()) {
+            if (contentSelectionResultsProvider.isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(stringResource(xcj.app.appsets.R.string.there_is_nothing_here))
+            }
         }
 
 
@@ -1090,67 +2138,18 @@ private fun PictureContentSelection(
                 .padding(bottom = with(density) { choiceSegmentedButtonSize.height.toDp() }),
             request = request,
             contentSelectionType = ContentSelectionTypes.IMAGE,
-            devicesContents = contentUris,
             selectedContents = selectedContents,
-            isSearchMode = isSearchMode,
-            searchText = searchText,
-            actionIcon = xcj.app.compose_share.R.drawable.ic_camera_24,
-            onSearchModeChanged = {
-                isSearchMode = it
-            },
-            onSearchContentChanged = {
-                searchText = it
-            },
-            onActionClick = {
-
-            },
             onContentSelected = onContentSelected,
         )
     }
 }
 
 @Composable
-private fun calculateItemClipShape(
-    itemHeightDp: Dp,
-    selectedContents: List<UriProvider>,
-    contentUriProvider: UriProvider
-): Shape {
-    val density = LocalDensity.current
-    val isSelected by remember {
-        derivedStateOf {
-            selectedContents.firstOrNull { it == contentUriProvider } != null
-        }
-    }
-
-    var clipShapeCornerSize by remember {
-        mutableStateOf(0.dp)
-    }
-    LaunchedEffect(isSelected) {
-        clipShapeCornerSize = if (isSelected) {
-            with(density) {
-                CircleShape.topStart.toPx(DpSize(itemHeightDp, itemHeightDp).toSize(), density)
-                    .toDp()
-            }
-        } else {
-            0.dp
-        }
-    }
-    val clipShapeCornerSizeState by animateDpAsState(
-        targetValue = clipShapeCornerSize,
-        animationSpec = tween(350)
-    )
-    val clipShape by remember {
-        derivedStateOf {
-            RoundedCornerShape(clipShapeCornerSizeState)
-        }
-    }
-    return clipShape
-}
-
-@Composable
 private fun VideoContentSelection(
     choiceSegmentedButtonSize: IntSize,
     request: ContentSelectionRequest,
+    searchText: String,
+    selectedContents: MutableList<UriProvider>,
     onContentSelected: (ContentSelectionResult<*>) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -1169,26 +2168,6 @@ private fun VideoContentSelection(
     LoadMoreHandler(scrollableState = gridState) {
         contentSelectionResultsProvider.load(context, false)
     }
-    val selectedContents = remember {
-        mutableStateListOf<UriProvider>()
-    }
-    var searchText by remember {
-        mutableStateOf("")
-    }
-    var isSearchMode by remember {
-        mutableStateOf(false)
-    }
-    val filteredContentUrls by remember {
-        derivedStateOf {
-            contentUris.filter {
-                if (it is MediaStoreDataUri) {
-                    it.displayName?.contains(searchText, true) == true
-                } else {
-                    true
-                }
-            }
-        }
-    }
     var boxSize by remember {
         mutableStateOf(IntSize.Zero)
     }
@@ -1200,7 +2179,9 @@ private fun VideoContentSelection(
     val itemHeightDp by remember {
         derivedStateOf {
             with(density) {
-                (boxSize.width.toDp() - 2.dp * gridCount * 2) / gridCount
+                val availableWidth = boxSize.width.toDp() -
+                        SelectionSideTabSpace - 8.dp
+                (availableWidth - 2.dp * gridCount * 2) / gridCount
             }
         }
     }
@@ -1213,41 +2194,65 @@ private fun VideoContentSelection(
         contentAlignment = Alignment.Center
     ) {
 
+        VerticalOverscrollBox2(modifier = Modifier.fillMaxSize()) {
+            SelectionSearchContentAnimation(searchText = searchText) { query ->
+                val visibleContents = contentUris.filterContentsBySearch(query)
         LazyVerticalGrid(
             columns = GridCells.Fixed(gridCount),
             modifier = Modifier.fillMaxSize(),
             state = gridState,
-            contentPadding = PaddingValues(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 150.dp)
+            contentPadding = PaddingValues(
+                start = SelectionSideTabSpace + 4.dp,
+                top = 64.dp,
+                end = 4.dp,
+                bottom = 96.dp
+            )
         ) {
             items(
-                items = filteredContentUrls,
+                items = visibleContents,
                 key = UriProvider::provideUri
             ) { contentUriProvider ->
-                Column(
-                    modifier = Modifier
-                        .animateItem()
-                        .animateContentSize()
-                ) {
+                val isSelected = selectedContents.any { it == contentUriProvider }
+                val itemShape = RoundedCornerShape(12.dp)
+                val itemScale by animateFloatAsState(
+                    targetValue = if (isSelected) 0.96f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = 0.58f,
+                        stiffness = Spring.StiffnessMediumLow
+                    ),
+                    label = "video_selected_scale"
+                )
+                val itemBorderColor by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    },
+                    animationSpec = tween(160),
+                    label = "video_selected_border"
+                )
+                Column {
                     Box(
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        val itemClipShape = calculateItemClipShape(
-                            itemHeightDp,
-                            selectedContents,
-                            contentUriProvider
-                        )
                         AnyImage(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .fillMaxWidth()
                                 .height(itemHeightDp)
-                                .clip(itemClipShape)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, itemClipShape)
+                                .graphicsLayer {
+                                    scaleX = itemScale
+                                    scaleY = itemScale
+                                }
+                                .clip(itemShape)
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = itemBorderColor,
+                                    shape = itemShape
+                                )
                                 .clickable(
                                     onClick = {
                                         val selectionTypeMaxCount =
                                             request.selectionTypeMaxCount(ContentSelectionTypes.VIDEO)
-                                        val isSelected =
-                                            selectedContents.firstOrNull { it == contentUriProvider } != null
                                         if (isSelected) {
                                             hapticFeedback.performHapticFeedback(HapticFeedbackType.ToggleOff)
                                             selectedContents.removeIf { it == contentUriProvider }
@@ -1265,45 +2270,72 @@ private fun VideoContentSelection(
                             model = contentUriProvider.provideUri()
                         )
 
-                        FilledTonalIconButton(
-                            modifier = Modifier.align(Alignment.Center),
-                            onClick = {}
+                        // Non-interactive affordance: it must not consume the
+                        // tap, otherwise tapping the center would not select.
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(34.dp)
+                                .background(
+                                    androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.34f),
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
+                                modifier = Modifier.size(20.dp),
                                 painter = painterResource(xcj.app.compose_share.R.drawable.ic_slow_motion_video_24),
-                                contentDescription = "play"
+                                contentDescription = "play",
+                                tint = androidx.compose.ui.graphics.Color.White
                             )
                         }
-                    }
-                    if (isSearchMode) {
-                        Row(
+                        androidx.compose.animation.AnimatedVisibility(
+                            visible = isSelected,
                             modifier = Modifier
-                                .fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                .align(Alignment.TopEnd)
+                                .padding(6.dp),
+                            enter = fadeIn(tween(120)) + scaleIn(
+                                initialScale = 0.4f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.55f,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            ),
+                            exit = fadeOut(tween(90)) + scaleOut(targetScale = 0.6f)
                         ) {
-                            val mediaStoreWrapper =
-                                (contentUriProvider as? MediaStoreDataUri)
-                            Text(
-                                text = mediaStoreWrapper?.displayName ?: "",
-                                fontSize = 12.sp,
-                                modifier = Modifier,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            Text(
-                                text = mediaStoreWrapper?.sizeReadable ?: "",
-                                fontSize = 12.sp
-                            )
+                            Surface(
+                                modifier = Modifier.size(22.dp),
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.78f),
+                                contentColor = MaterialTheme.colorScheme.surface
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        modifier = Modifier.size(15.dp),
+                                        painter = painterResource(
+                                            xcj.app.compose_share.R.drawable.ic_round_check_24
+                                        ),
+                                        contentDescription = null
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
-        if (
-            contentUris.isEmpty()
-        ) {
-            Text(stringResource(xcj.app.appsets.R.string.there_is_nothing_here))
+            }
+        }
+        if (contentUris.isEmpty()) {
+            if (contentSelectionResultsProvider.isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(stringResource(xcj.app.appsets.R.string.there_is_nothing_here))
+            }
         }
         ActionsAndTips(
             modifier = Modifier
@@ -1311,20 +2343,7 @@ private fun VideoContentSelection(
                 .padding(bottom = with(density) { choiceSegmentedButtonSize.height.toDp() }),
             request = request,
             contentSelectionType = ContentSelectionTypes.VIDEO,
-            devicesContents = contentUris,
             selectedContents = selectedContents,
-            isSearchMode = isSearchMode,
-            searchText = searchText,
-            actionIcon = xcj.app.compose_share.R.drawable.ic_camera_24,
-            onSearchModeChanged = {
-                isSearchMode = it
-            },
-            onSearchContentChanged = {
-                searchText = it
-            },
-            onActionClick = {
-
-            },
             onContentSelected = onContentSelected
         )
     }
@@ -1334,6 +2353,8 @@ private fun VideoContentSelection(
 private fun AudioContentSelection(
     choiceSegmentedButtonSize: IntSize,
     request: ContentSelectionRequest,
+    searchText: String,
+    selectedContents: MutableList<UriProvider>,
     onContentSelected: (ContentSelectionResult<*>) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -1354,67 +2375,48 @@ private fun AudioContentSelection(
         contentSelectionResultsProvider.load(context, false)
     }
 
-    val selectedContents = remember {
-        mutableStateListOf<UriProvider>()
-    }
 
-    var searchText by remember {
-        mutableStateOf("")
-    }
-    var isSearchMode by remember {
-        mutableStateOf(false)
-    }
-    val filteredContentUrls by remember {
-        derivedStateOf {
-            contentUris.filter {
-                if (it is MediaStoreDataUri) {
-                    it.displayName?.contains(searchText, true) == true
-                } else {
-                    true
-                }
-            }
-        }
-    }
 
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
+        VerticalOverscrollBox2(modifier = Modifier.fillMaxSize()) {
+            SelectionSearchContentAnimation(searchText = searchText) { query ->
+                val visibleContents = contentUris.filterContentsBySearch(query)
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             state = columnState,
-            contentPadding = PaddingValues(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 150.dp),
+            contentPadding = PaddingValues(
+                start = SelectionSideTabSpace + 4.dp,
+                top = 64.dp,
+                end = 4.dp,
+                bottom = 96.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             items(
-                items = filteredContentUrls,
+                items = visibleContents,
                 key = UriProvider::provideUri
             ) { contentUriProvider ->
-                var itemSize by remember {
-                    mutableStateOf(IntSize.Zero)
-                }
-                val itemHeightDp by remember {
-                    derivedStateOf {
-                        with(density) { itemSize.height.toDp() }
-                    }
-                }
-                val itemClipShape = calculateItemClipShape(
-                    itemHeightDp,
-                    selectedContents,
-                    contentUriProvider
+                val isSelected = selectedContents.any { it == contentUriProvider }
+                val itemShape = RoundedCornerShape(16.dp)
+                val containerColor by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+                    } else {
+                        MaterialTheme.colorScheme.surface.copy(alpha = 0.10f)
+                    },
+                    animationSpec = tween(160),
+                    label = "audio_selected_container"
                 )
-                OutlinedCard(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onSizeChanged {
-                            itemSize = it
-                        }
-                        .clip(itemClipShape)
+                        .clip(itemShape)
                         .clickable {
                             val selectionTypeMaxCount =
                                 request.selectionTypeMaxCount(ContentSelectionTypes.AUDIO)
-                            val isSelected =
-                                selectedContents.firstOrNull { it == contentUriProvider } != null
                             if (isSelected) {
                                 hapticFeedback.performHapticFeedback(HapticFeedbackType.ToggleOff)
                                 selectedContents.removeIf { it == contentUriProvider }
@@ -1428,34 +2430,90 @@ private fun AudioContentSelection(
                                 selectedContents.add(contentUriProvider)
                             }
                         },
-                    shape = itemClipShape,
+                    shape = itemShape,
+                    color = containerColor,
+                    contentColor = MaterialTheme.colorScheme.onSurface
                 )
                 {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
+                            modifier = Modifier.size(20.dp),
                             painter = painterResource(xcj.app.compose_share.R.drawable.ic_audiotrack_24),
-                            contentDescription = "file_icon"
+                            contentDescription = "file_icon",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
                         val mediaStoreWrapper =
                             (contentUriProvider as? MediaStoreDataUri)
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(text = mediaStoreWrapper?.displayName ?: "")
                             Text(text = mediaStoreWrapper?.sizeReadable ?: "", fontSize = 12.sp)
+                        }
+                        Surface(
+                            modifier = Modifier.size(20.dp),
+                            shape = CircleShape,
+                            color = if (isSelected) {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                            } else {
+                                androidx.compose.ui.graphics.Color.Transparent
+                            },
+                            border = androidx.compose.foundation.BorderStroke(
+                                width = 1.dp,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+                            )
+                        ) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = isSelected,
+                                enter = fadeIn(tween(120)) + scaleIn(
+                                    initialScale = 0.4f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.55f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                ),
+                                exit = fadeOut(tween(90)) + scaleOut(targetScale = 0.6f)
+                            ) {
+                                Icon(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(3.dp),
+                                    painter = painterResource(
+                                        xcj.app.compose_share.R.drawable.ic_round_check_24
+                                    ),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.surface
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-        if (
-            contentUris.isEmpty()
-        ) {
-            Text(stringResource(xcj.app.appsets.R.string.there_is_nothing_here))
+            }
+        }
+        if (contentUris.isEmpty()) {
+            if (contentSelectionResultsProvider.isLoading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(stringResource(xcj.app.appsets.R.string.there_is_nothing_here))
+            }
         }
 
         ActionsAndTips(
@@ -1464,20 +2522,7 @@ private fun AudioContentSelection(
                 .padding(bottom = with(density) { choiceSegmentedButtonSize.height.toDp() }),
             request = request,
             contentSelectionType = ContentSelectionTypes.AUDIO,
-            devicesContents = contentUris,
             selectedContents = selectedContents,
-            isSearchMode = isSearchMode,
-            searchText = searchText,
-            actionIcon = xcj.app.compose_share.R.drawable.ic_outline_keyboard_voice_24,
-            onSearchModeChanged = {
-                isSearchMode = it
-            },
-            onSearchContentChanged = {
-                searchText = it
-            },
-            onActionClick = {
-
-            },
             onContentSelected = onContentSelected
         )
     }
@@ -1488,6 +2533,8 @@ private fun AudioContentSelection(
 private fun FileContentSelection(
     choiceSegmentedButtonSize: IntSize,
     request: ContentSelectionRequest,
+    searchText: String,
+    selectedContents: MutableList<UriProvider>,
     onContentSelected: (ContentSelectionResult<*>) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -1499,76 +2546,57 @@ private fun FileContentSelection(
     val contentUris = contentSelectionResultsProvider.contentUris
 
     val columnState = rememberLazyListState()
-
     LaunchedEffect(true) {
         contentSelectionResultsProvider.load(context, true)
     }
-
     LoadMoreHandler(scrollableState = columnState) {
         contentSelectionResultsProvider.load(context, false)
     }
 
-    val selectedContents = remember {
-        mutableStateListOf<UriProvider>()
-    }
+    val itemShape = MaterialTheme.shapes.extraLarge
 
-    var searchText by remember {
-        mutableStateOf("")
-    }
-    var isSearchMode by remember {
-        mutableStateOf(false)
-    }
-    val filteredContentUrls by remember {
-        derivedStateOf {
-            contentUris.filter {
-                if (it is MediaStoreDataUri) {
-                    it.displayName?.contains(searchText, true) == true
-                } else {
-                    true
-                }
-            }
-        }
-    }
-
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
-    ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            state = columnState,
-            contentPadding = PaddingValues(start = 4.dp, top = 4.dp, end = 4.dp, bottom = 150.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+    Column(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            VerticalOverscrollBox2(modifier = Modifier.fillMaxSize()) {
+                SelectionSearchContentAnimation(searchText = searchText) { query ->
+                    val visibleContents = contentUris.filterContentsBySearch(query)
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        state = columnState,
+                        contentPadding = PaddingValues(
+                            start = SelectionSideTabSpace + 12.dp,
+                            top = 64.dp,
+                            end = 12.dp,
+                            bottom = 96.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(
-                items = filteredContentUrls,
+                items = visibleContents,
                 key = { item -> item.provideUri() }
             ) { contentUriProvider ->
-                var itemSize by remember {
-                    mutableStateOf(IntSize.Zero)
-                }
-                val itemHeightDp by remember {
-                    derivedStateOf {
-                        with(density) { itemSize.height.toDp() }
-                    }
-                }
-                val itemClipShape = calculateItemClipShape(
-                    itemHeightDp,
-                    selectedContents,
-                    contentUriProvider
+                val isSelected = selectedContents.any { it == contentUriProvider }
+                val containerColor by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (isSelected) {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+                    } else {
+                        androidx.compose.ui.graphics.Color.Transparent
+                    },
+                    animationSpec = tween(180),
+                    label = "file_item_container"
                 )
-                OutlinedCard(
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .onSizeChanged {
-                            itemSize = it
-                        }
-                        .clip(itemClipShape)
+                        .clip(itemShape)
                         .clickable {
                             val selectionTypeMaxCount =
                                 request.selectionTypeMaxCount(ContentSelectionTypes.FILE)
-                            val isSelected =
-                                selectedContents.firstOrNull { it == contentUriProvider } != null
                             if (isSelected) {
                                 hapticFeedback.performHapticFeedback(HapticFeedbackType.ToggleOff)
                                 selectedContents.removeIf { it == contentUriProvider }
@@ -1582,34 +2610,125 @@ private fun FileContentSelection(
                                 selectedContents.add(contentUriProvider)
                             }
                         },
-                    shape = itemClipShape,
-                )
-                {
+                    shape = itemShape,
+                    color = containerColor,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(
-                            painter = painterResource(xcj.app.compose_share.R.drawable.ic_insert_drive_file_24),
-                            contentDescription = "file_icon"
+                            modifier = Modifier.size(22.dp),
+                            painter = painterResource(
+                                xcj.app.compose_share.R.drawable.ic_insert_drive_file_24
+                            ),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         val mediaStoreWrapper =
                             contentUriProvider as? MediaStoreDataUri
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(text = mediaStoreWrapper?.displayName ?: "")
-                            Text(text = mediaStoreWrapper?.sizeReadable ?: "", fontSize = 12.sp)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = mediaStoreWrapper?.displayName ?: "",
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = mediaStoreWrapper?.sizeReadable ?: "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Box(
+                            modifier = Modifier.size(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Surface(
+                                modifier = Modifier.size(20.dp),
+                                shape = CircleShape,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                                } else {
+                                    androidx.compose.ui.graphics.Color.Transparent
+                                },
+                                border = androidx.compose.foundation.BorderStroke(
+                                    width = 1.dp,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    }
+                                )
+                            ) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = isSelected,
+                                    enter = fadeIn(tween(120)) + scaleIn(
+                                        initialScale = 0.5f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.6f,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    ),
+                                    exit = fadeOut(tween(90)) + scaleOut(targetScale = 0.5f)
+                                ) {
+                                    Icon(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(3.dp),
+                                        painter = painterResource(
+                                            xcj.app.compose_share.R.drawable.ic_round_check_24
+                                        ),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.surface
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
+                    }
+                }
         }
 
-        if (
-            contentUris.isEmpty()
-        ) {
-            Text(stringResource(xcj.app.appsets.R.string.there_is_nothing_here))
+            if (contentUris.isEmpty()) {
+                if (contentSelectionResultsProvider.isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(28.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier.align(Alignment.Center),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            modifier = Modifier.size(36.dp),
+                            painter = painterResource(
+                                xcj.app.compose_share.R.drawable.ic_folder_24
+                            ),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        )
+                        Text(
+                            text = stringResource(xcj.app.appsets.R.string.there_is_nothing_here),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
         }
 
         ActionsAndTips(
@@ -1618,22 +2737,10 @@ private fun FileContentSelection(
                 .padding(bottom = with(density) { choiceSegmentedButtonSize.height.toDp() }),
             request = request,
             contentSelectionType = ContentSelectionTypes.FILE,
-            devicesContents = contentUris,
             selectedContents = selectedContents,
-            isSearchMode = isSearchMode,
-            searchText = searchText,
-            actionIcon = xcj.app.compose_share.R.drawable.ic_round_add_24,
-            onSearchModeChanged = {
-                isSearchMode = it
-            },
-            onSearchContentChanged = {
-                searchText = it
-            },
-            onActionClick = {
-
-            },
             onContentSelected = onContentSelected
         )
+        }
     }
 }
 
@@ -1642,143 +2749,97 @@ private fun ActionsAndTips(
     modifier: Modifier,
     request: ContentSelectionRequest,
     contentSelectionType: String,
-    devicesContents: List<UriProvider>,
     selectedContents: List<UriProvider>,
-    isSearchMode: Boolean,
-    searchText: String,
-    actionIcon: Int,
-    onSearchModeChanged: (Boolean) -> Unit,
-    onSearchContentChanged: (String) -> Unit,
-    onActionClick: () -> Unit,
     onContentSelected: (ContentSelectionResult<*>) -> Unit,
 ) {
-    val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
     val isReachMinCount by rememberUpdatedState(selectedContents.isNotEmpty())
-    Box(
-        modifier = modifier
-            .padding(12.dp)
-    ) {
-        Column(
-            modifier = Modifier.align(Alignment.TopCenter),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        )
-        {
-            LazyRow(
-                modifier = Modifier
-                    .widthIn(max = TextFieldDefaults.MinWidth)
-                    .animateContentSize(alignment = Alignment.CenterStart),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                item {
-                    if (devicesContents.isNotEmpty()) {
-                        Surface(
-                            Modifier
-                                .clip(CircleShape)
-                        ) {
-                            Text(
-                                "${selectedContents.size}/${
-                                    request.selectionTypeMaxCount(
-                                        contentSelectionType
+    Box(modifier = modifier) {
+        androidx.compose.animation.AnimatedVisibility(
+            visible = isReachMinCount,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+            enter = fadeIn(tween(160)) + slideInVertically(tween(220)) { it / 2 },
+            exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { it / 2 }
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(140.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    androidx.compose.ui.graphics.Color.Transparent,
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.95f)
+                                )
+                            )
+                        )
+                )
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = selectedContents.size,
+                        transitionSpec = {
+                            (fadeIn(tween(160)) + slideInVertically { -it / 2 })
+                                .togetherWith(
+                                    fadeOut(tween(120)) + slideOutVertically { it / 2 }
+                                )
+                        },
+                        label = "selected_count"
+                    ) { count ->
+                        Text(
+                            text = "$count/${
+                                request.selectionTypeMaxCount(contentSelectionType)
+                            }",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    LazyRow(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        items(
+                            items = selectedContents,
+                            key = { item -> item.provideUri() }
+                        ) { uriProvider ->
+                            AnyImage(
+                                modifier = Modifier
+                                    .animateItem(
+                                        fadeInSpec = tween(180),
+                                        placementSpec = spring(
+                                            dampingRatio = 0.7f,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        ),
+                                        fadeOutSpec = tween(120)
                                     )
-                                }",
-                                modifier = Modifier.padding(horizontal = 2.dp),
-                                fontSize = 12.sp
+                                    .size(30.dp)
+                                    .clip(CircleShape)
+                                    .border(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                        CircleShape
+                                    ),
+                                model = uriProvider.provideUri()
                             )
                         }
                     }
-                }
-
-                items(
-                    items = selectedContents,
-                    key = { item -> item.provideUri() }
-                ) { uriProvider ->
-                    AnyImage(
-                        modifier = Modifier
-                            .animateItem()
-                            .size(25.dp),
-                        model = uriProvider.provideUri()
-                    )
-                }
-            }
-            AnimatedVisibility(
-                visible = isSearchMode,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                DesignTextField(
-                    modifier = Modifier,
-                    textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
-                    value = searchText,
-                    onValueChange = {
-                        onSearchContentChanged(it)
-                    },
-                    placeholder = {
-                        Text(
-                            text = stringResource(xcj.app.appsets.R.string.search),
-                            fontSize = 12.sp
-                        )
-                    },
-                    colors = TextFieldDefaults.colors(
-                        unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                        focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
-                    )
-                )
-            }
-        }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.CenterStart),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                if (devicesContents.isNotEmpty()) {
-                    FilledTonalIconButton(
-                        modifier = Modifier
-                            .size(TextFieldDefaults.MinHeight),
-                        onClick = {
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
-                            onSearchModeChanged(!isSearchMode)
-                        }
-                    ) {
-                        Icon(
-                            painter = painterResource(xcj.app.compose_share.R.drawable.ic_round_search_24),
-                            contentDescription = null
-                        )
-                    }
-                }
-                FilledTonalIconButton(
-                    modifier = Modifier
-                        .size(TextFieldDefaults.MinHeight),
-                    onClick = {
-                        hapticFeedback.performHapticFeedback(HapticFeedbackType.ContextClick)
-                        onActionClick()
-                    }
-                ) {
-                    Icon(
-                        painter = painterResource(actionIcon),
-                        contentDescription = null
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd)
-            ) {
-                AnimatedVisibility(
-                    visible = isReachMinCount,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
                     FilledTonalButton(
-                        modifier = Modifier
-                            .height(TextFieldDefaults.MinHeight),
+                        modifier = Modifier.height(TextFieldDefaults.MinHeight),
+                        colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        ),
                         onClick = {
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
                             val results =

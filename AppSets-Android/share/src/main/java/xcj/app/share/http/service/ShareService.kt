@@ -45,14 +45,16 @@ interface ShareService {
         context: Context,
         clientHost: String,
         shareToken: String,
-        text: String
+        text: String,
+        contentId: String?,
     ): DesignResponse<Boolean>
 
     fun postFile(
         context: Context,
         clientHost: String,
         shareToken: String,
-        contentUploadN: ContentUploadN
+        contentUploadN: ContentUploadN,
+        contentId: String?,
     ): DesignResponse<Boolean>
 
     fun postFileChunked(

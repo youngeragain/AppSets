@@ -11,7 +11,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,6 +64,8 @@ import xcj.app.appsets.ui.compose.content_selection.ContentSelectionTypes
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.HideNavBar
 import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
+import xcj.app.appsets.ui.compose.custom_component.WaitingOverlay
+import xcj.app.appsets.ui.compose.custom_component.waitingBlur
 import xcj.app.appsets.ui.compose.custom_component.preview_tooling.DesignPreviewCompositionLocalProvider
 import xcj.app.appsets.ui.compose.quickstep.QuickStepContent
 import xcj.app.appsets.ui.model.ScreenInfoForCreate
@@ -147,8 +148,13 @@ fun CreateScreenPage(
         }
     }
 
+    val isPosting = createScreenPageUIState is CreateScreenPageUIState.Posting
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-        VerticalOverscrollBox(modifier = Modifier.widthIn(max = TextFieldDefaults.MinWidth * 2)) {
+        VerticalOverscrollBox(
+            modifier = Modifier
+                .widthIn(max = TextFieldDefaults.MinWidth * 2)
+                .waitingBlur(isPosting)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -168,8 +174,6 @@ fun CreateScreenPage(
                 Spacer(modifier = Modifier.height(150.dp))
             }
 
-            CreateScreenIndicator(createScreenPageUIState = createScreenPageUIState)
-
             BackActionTopBar(
                 backButtonText = stringResource(xcj.app.appsets.R.string.create_screen),
                 endButtonText = stringResource(id = xcj.app.appsets.R.string.ok),
@@ -181,55 +185,17 @@ fun CreateScreenPage(
                 }
             )
         }
+
+        CreateScreenIndicator(createScreenPageUIState = createScreenPageUIState)
     }
 }
 
 @Composable
 fun CreateScreenIndicator(createScreenPageUIState: CreateScreenPageUIState) {
-    AnimatedVisibility(
+    WaitingOverlay(
         visible = createScreenPageUIState is CreateScreenPageUIState.Posting,
-        enter = fadeIn(tween()) + scaleIn(
-            tween(),
-            2f
-        ),
-        exit = fadeOut(tween()) + scaleOut(
-            tween(),
-            0.2f
-        ),
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .background(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = MaterialTheme.colorScheme.surface
-                    )
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline,
-                        MaterialTheme.shapes.extraLarge
-                    )
-                    .padding(vertical = 12.dp, horizontal = 20.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Image(
-                        modifier = Modifier.size(68.dp),
-                        painter = painterResource(xcj.app.compose_share.R.drawable.ic_launcher_foreground),
-                        contentDescription = null
-                    )
-                    Text(
-                        text = stringResource(xcj.app.appsets.R.string.processing),
-                        fontSize = 12.sp
-                    )
-                }
-            }
-        }
-    }
+        text = stringResource(xcj.app.appsets.R.string.processing)
+    )
 }
 
 @Composable

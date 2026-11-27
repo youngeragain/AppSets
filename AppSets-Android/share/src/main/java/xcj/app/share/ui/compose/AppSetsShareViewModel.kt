@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import xcj.app.compose_share.ui.viewmodel.VisibilityComposeStateViewModel
 import xcj.app.share.base.BasicShareDevice
 import xcj.app.share.base.DataContent
+import xcj.app.share.base.DeviceAddress
 import xcj.app.share.base.DeviceName
 import xcj.app.share.base.ShareDevice
 import xcj.app.share.base.ShareMethod
@@ -27,6 +28,7 @@ import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.web.webserver.base.DataProgressInfo
 import java.io.File
 import java.text.DecimalFormat
+import java.util.concurrent.ConcurrentHashMap
 
 class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
 
@@ -37,6 +39,22 @@ class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
 
     private val sendProgressDecimalFormat = DecimalFormat("#.00")
     private val receivedProgressDecimalFormat = DecimalFormat("#.00")
+
+    private val progressUpdateTimes = ConcurrentHashMap<String, Long>()
+
+    private fun shouldPublishProgress(key: String, percentage: Float): Boolean {
+        if (percentage >= 99.9f) {
+            progressUpdateTimes.remove(key)
+            return true
+        }
+        val now = System.currentTimeMillis()
+        val last = progressUpdateTimes[key] ?: 0L
+        if (now - last < 60L) {
+            return false
+        }
+        progressUpdateTimes[key] = now
+        return true
+    }
 
     val shareMethodTypeState: MutableState<Class<*>> =
         mutableStateOf(WlanP2pShareMethod::class.java)
@@ -59,6 +77,14 @@ class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
     val sendDataProgressState: MutableState<DataProgressInfo?> =
         mutableStateOf(null)
 
+    /** Per-item progress keyed by [DataContent.id], used by the pending list. */
+    val sendDataProgressMap: MutableMap<String, DataProgressInfo> =
+        mutableStateMapOf()
+
+    /** Per-item progress keyed by the transfer id of received content. */
+    val receiveDataProgressMap: MutableMap<String, DataProgressInfo> =
+        mutableStateMapOf()
+
     val boxFocusInfo: MutableState<BoxFocusInfo> = mutableStateOf(BoxFocusInfo())
 
     fun updateBoxFocusInfo(boxFocusInfo: BoxFocusInfo) {
@@ -67,6 +93,7 @@ class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
 
     fun onShareMethodDestroy() {
         updateShareDeviceListState(emptyList())
+        progressUpdateTimes.clear()
     }
 
     fun onContentReceived(content: DataContent) {
@@ -75,7 +102,20 @@ class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
             "onContentReceived, content:\n${content}"
         )
         viewModelScope.launch(Dispatchers.Main) {
-            receivedContentList.add(0, content)
+            val existingIndex = receivedContentList.indexOfFirst { it.id == content.id }
+            if (existingIndex >= 0) {
+                receivedContentList[existingIndex] = content
+            } else {
+                receivedContentList.add(0, content)
+            }
+        }
+    }
+
+    fun onContentReceiveStarted(content: DataContent) {
+        viewModelScope.launch(Dispatchers.Main) {
+            if (receivedContentList.none { it.id == content.id }) {
+                receivedContentList.add(0, content)
+            }
         }
     }
 
@@ -206,37 +246,40 @@ class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
             }
 
             is HttpShareMethod -> {
+                // Merge incrementally: discovery events arrive per interface,
+                // so one event may only contain IPv6 while another contains the
+                // IPv4 address. Replacing the address list lost the working
+                // address and made the device unconnectable.
                 val newShareDeviceList = mutableListOf<ShareDevice>()
+                val existingDevices =
+                    shareDeviceList.filterIsInstance<HttpShareDevice>().toMutableList()
 
-                val httpDeviceMapShareDevice =
-                    shareDeviceList.filterIsInstance<HttpShareDevice>()
-                        .associateBy { it.deviceName.rawName }
-                val upcomingDeviceMap = upcomingDevices.associateBy { it.deviceName.rawName }
-                httpDeviceMapShareDevice.forEach {
-                    if (!upcomingDeviceMap.containsKey(it.key)) {
-                        newShareDeviceList.add(it.value)
+                upcomingDevices.filterIsInstance<HttpShareDevice>().forEach { upcomingDevice ->
+                    val index = existingDevices.indexOfFirst {
+                        it.deviceName.rawName == upcomingDevice.deviceName.rawName
                     }
-                }
-
-                upcomingDevices.forEach { upcomingDevice ->
-                    val existed =
-                        httpDeviceMapShareDevice[upcomingDevice.deviceName.rawName]
-                    if (existed != null) {
-                        PurpleLogger.current.d(
-                            TAG,
-                            "updateShareDeviceListWithDiff, upcomingDevice:${upcomingDevice.deviceName} has and old exist!, only change old deviceAddress"
+                    if (index >= 0) {
+                        val existed = existingDevices[index]
+                        val mergedIps =
+                            (upcomingDevice.deviceAddress.ips + existed.deviceAddress.ips)
+                                .distinctBy { it.ip }
+                        val mergedDeviceName = DeviceName(
+                            rawName = upcomingDevice.deviceName.rawName,
+                            nickName = upcomingDevice.deviceName.nickName
+                                ?: existed.deviceName.nickName
                         )
-                        val newToAdd = existed.copy(deviceAddress = upcomingDevice.deviceAddress)
-                        newShareDeviceList.add(newToAdd)
+                        existingDevices[index] = existed.copy(
+                            deviceName = mergedDeviceName,
+                            deviceAddress = DeviceAddress(ips = mergedIps),
+                            deviceType = upcomingDevice.deviceType,
+                            discoveryEndPoint =
+                                existed.discoveryEndPoint ?: upcomingDevice.discoveryEndPoint
+                        )
                     } else {
-                        PurpleLogger.current.d(
-                            TAG,
-                            "updateShareDeviceListWithDiff, upcomingDevice:${upcomingDevice.deviceName} not have old!, use upcoming"
-                        )
-                        newShareDeviceList.add(upcomingDevice)
+                        existingDevices.add(upcomingDevice)
                     }
                 }
-
+                newShareDeviceList.addAll(existingDevices)
                 updateShareDeviceListState(newShareDeviceList)
             }
         }
@@ -313,6 +356,9 @@ class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
 
     fun updateReceiveDataProgressState(dataProgressInfo: DataProgressInfo) {
         val percentage = dataProgressInfo.percentageInternal
+        if (!shouldPublishProgress("receive:${dataProgressInfo.uuid}", percentage)) {
+            return
+        }
         /*val oldProgress = receiveDataProgressState.value
         val diff = percentage - (oldProgress?.percentage ?: 0f)
         if (diff < PROGRESS_UPDATE_MIN_DIFF) {
@@ -335,15 +381,23 @@ class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
                  "updateReceiveDataProgressState on ui, progressOverride:$progressOverride"
              )*/
             receiveDataProgressState.value = progressInfo
+            receiveDataProgressMap[dataProgressInfo.uuid] = progressInfo
             if (percentage >= 99.9) {
                 delay(100)
                 receiveDataProgressState.value = null
+                // Only drop our own entry: a newer update may have replaced it.
+                if (receiveDataProgressMap[dataProgressInfo.uuid] === progressInfo) {
+                    receiveDataProgressMap.remove(dataProgressInfo.uuid)
+                }
             }
         }
     }
 
     fun updateSendDataProgressState(dataProgressInfo: DataProgressInfo) {
         val percentage = dataProgressInfo.percentageInternal
+        if (!shouldPublishProgress("send:${dataProgressInfo.uuid}", percentage)) {
+            return
+        }
         /* val oldProgress = sendDataProgressState.value
          val diff = percentage - (oldProgress?.percentage ?: 0f)
          if (diff < PROGRESS_UPDATE_MIN_DIFF) {
@@ -365,26 +419,37 @@ class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
                   "updateSendDataProgressState on ui, progressOverride:$progressOverride"
               )*/
             sendDataProgressState.value = progressInfo
+            sendDataProgressMap[dataProgressInfo.uuid] = progressInfo
             if (percentage >= 99.9) {
                 delay(500)
                 sendDataProgressState.value = null
+                if (sendDataProgressMap[dataProgressInfo.uuid] === progressInfo) {
+                    sendDataProgressMap.remove(dataProgressInfo.uuid)
+                }
             }
         }
     }
 
     fun removeAllReceivedContent() {
-        //todo make sync
         receivedContentList.clear()
+        receiveDataProgressMap.clear()
     }
 
     fun removePendingSendContent(dataContent: DataContent) {
-        //todo make sync
         pendingSendContentList.remove(dataContent)
+        sendDataProgressMap.remove(dataContent.id)
     }
 
     fun removeAllPendingSendContent() {
-        //todo make sync
         pendingSendContentList.clear()
+        sendDataProgressMap.clear()
+    }
+
+    fun clearSendProgress(contentId: String) {
+        sendDataProgressMap.remove(contentId)
+        if (sendDataProgressState.value?.uuid == contentId) {
+            sendDataProgressState.value = null
+        }
     }
 
     fun updateDeviceContentList(

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
@@ -33,6 +32,7 @@ import xcj.app.appsets.ui.compose.custom_component.DesignBackButton
 import xcj.app.appsets.ui.compose.custom_component.HideNavBar
 import xcj.app.appsets.ui.compose.quickstep.QuickStepContent
 import xcj.app.appsets.ui.compose.quickstep.TextQuickStepContent
+import xcj.app.compose_share.components.CenteredDialogContainer
 import xcj.app.compose_share.components.DesignTextField
 
 @Composable
@@ -94,35 +94,37 @@ fun ToolFileCreatePage(
         )
     }
 
-    if (isShowFileNameInputSheet) {
-        ModalBottomSheet(
-            onDismissRequest = {
-                isShowFileNameInputSheet = false
-            }
+    CenteredDialogContainer(
+        visible = isShowFileNameInputSheet,
+        onDismissRequest = {
+            isShowFileNameInputSheet = false
+        },
+        maxWidth = 480.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(text = stringResource(xcj.app.appsets.R.string.new_file))
-                DesignTextField(
-                    value = newFileName,
-                    onValueChange = {
-                        newFileName = it
-                    },
-                    placeholder = {
-                        Text(text = stringResource(xcj.app.appsets.R.string.name))
-                    }
-                )
-                FilledTonalButton(
-                    modifier = Modifier.widthIn(min = TextFieldDefaults.MinWidth),
-                    onClick = {
-                        isShowFileNameInputSheet = false
-                    }
-                ) {
-                    Text(text = stringResource(xcj.app.appsets.R.string.ok))
+            Text(text = stringResource(xcj.app.appsets.R.string.new_file))
+            DesignTextField(
+                value = newFileName,
+                onValueChange = {
+                    newFileName = it
+                },
+                placeholder = {
+                    Text(text = stringResource(xcj.app.appsets.R.string.name))
                 }
+            )
+            FilledTonalButton(
+                modifier = Modifier.widthIn(min = TextFieldDefaults.MinWidth),
+                onClick = {
+                    isShowFileNameInputSheet = false
+                }
+            ) {
+                Text(text = stringResource(xcj.app.appsets.R.string.ok))
             }
         }
     }

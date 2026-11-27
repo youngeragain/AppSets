@@ -141,16 +141,17 @@ class AppSetsVpnConnection(
                 tunnel.configureBlocking(false)
 
                 // Authenticate and configure the virtual network interface.
-                iface = handshake(tunnel)
+                val connectedInterface = handshake(tunnel) ?: throw IOException("handshake failed")
+                iface = connectedInterface
 
                 // Now we are connected. Set the flag.
                 connected = true
 
                 // Packets to be sent are queued in this input stream.
-                val `in` = FileInputStream(iface!!.fileDescriptor)
+                val `in` = FileInputStream(connectedInterface.fileDescriptor)
 
                 // Packets received need to be written to this output stream.
-                val out = FileOutputStream(iface!!.fileDescriptor)
+                val out = FileOutputStream(connectedInterface.fileDescriptor)
 
                 // Allocate the buffer for a single packet.
                 val packet = ByteBuffer.allocate(MAX_PACKET_SIZE)
@@ -217,12 +218,10 @@ class AppSetsVpnConnection(
         } catch (e: SocketException) {
             Log.e(tag, "Cannot use socket", e)
         } finally {
-            if (iface != null) {
-                try {
-                    iface!!.close()
-                } catch (e: IOException) {
-                    Log.e(tag, "Unable to close interface", e)
-                }
+            try {
+                iface?.close()
+            } catch (e: IOException) {
+                Log.e(tag, "Unable to close interface", e)
             }
         }
         return connected

@@ -37,6 +37,7 @@ class SearchRepository(private val searchApi: SearchApi) {
 
         private var INSTANCE: SearchRepository? = null
 
+        @Synchronized
         fun getInstance(): SearchRepository {
             if (INSTANCE == null) {
                 val api = ApiProvider.provide(SearchApi::class.java)

@@ -1,8 +1,9 @@
 package xcj.app.starter.test
 
+import android.os.Process
 import kotlinx.coroutines.CoroutineExceptionHandler
+import xcj.app.starter.android.logging.AppLogManager
 import xcj.app.starter.android.util.PurpleLogger
-import java.io.File
 
 class DesignExceptionHandler : Thread.UncaughtExceptionHandler {
     companion object {
@@ -10,42 +11,20 @@ class DesignExceptionHandler : Thread.UncaughtExceptionHandler {
     }
 
     override fun uncaughtException(thread: Thread, throwable: Throwable) {
-        PurpleLogger.current.d(TAG, "$thread throw exception:${throwable.message}")
-        throwable.printStackTrace()
-        writeExceptionToFile(thread, throwable)
-    }
-
-    private fun writeExceptionToFile(thread: Thread?, throwable: Throwable) {
-        PurpleLogger.current.d(TAG, "writeExceptionToFile")
-        val enable = PurpleLogger.current.enable
-        if (enable) {
+        PurpleLogger.current.e(TAG, "$thread throw exception:${throwable.message}", throwable)
+        val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
+        if (defaultHandler != null && defaultHandler !== this) {
+            // AppLogManager's crash handler records the report synchronously and
+            // then delegates to the platform handler.
+            defaultHandler.uncaughtException(thread, throwable)
             return
         }
-        val errorsCacheDir =
-            LocalAndroidContextFileDir.current.errorsCacheDir
-        if (errorsCacheDir.isNullOrEmpty()) {
-            return
-        }
-        val currentTimeMillis = System.currentTimeMillis()
-        val file =
-            File(errorsCacheDir + File.separator + "exception-" + currentTimeMillis + ".txt")
-        if (file.exists()) {
-            file.delete()
-        } else {
-            file.createNewFile()
-        }
-        if (file.canWrite()) {
-            val text = "Thread:${thread}\n${throwable.stackTraceToString()}"
-            file.writeText(text)
-        }
+        AppLogManager.recordCrash(thread, throwable)
+        Process.killProcess(Process.myPid())
     }
 
-    val coExceptionHandler: CoroutineExceptionHandler = CoroutineExceptionHandler { coctx, e ->
-        PurpleLogger.current.d(
-            TAG,
-            "Coroutine throw exception:${e.message}"
-        )
-        e.printStackTrace()
-        writeExceptionToFile(null, e)
+    val coExceptionHandler: CoroutineExceptionHandler = CoroutineExceptionHandler { _, e ->
+        PurpleLogger.current.e(TAG, "Coroutine throw exception:${e.message}", e)
+        AppLogManager.recordCrash(null, e)
     }
 }

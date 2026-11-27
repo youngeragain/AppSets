@@ -27,11 +27,12 @@ interface GroupDao {
         introduction: String? = null,
         isPublic: Int? = null,
         maxMembers: Int? = null,
-        uid: String,
-        uids: List<String>? = null
+        uid: String
     ): Int
 
     fun deleteGroup(groupId: String): Int
+
+    fun deleteGroupUsers(groupId: String): Int
 
     fun deleteUsersInGroup(groupId: String, uids: List<String>): Int
 

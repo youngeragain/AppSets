@@ -1,4 +1,4 @@
-@file:kotlin.OptIn(ExperimentalHazeMaterialsApi::class, ExperimentalSharedTransitionApi::class)
+@file:kotlin.OptIn(ExperimentalSharedTransitionApi::class)
 
 package xcj.app.appsets.ui.compose.main
 
@@ -6,58 +6,93 @@ import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+
 import xcj.app.appsets.im.Bio
 import xcj.app.appsets.ui.compose.LocalUseCaseOfConversation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNavigation
+import xcj.app.appsets.ui.compose.LocalUseCaseOfMediaRemoteExo
 import xcj.app.appsets.ui.compose.LocalUseCaseOfScreen
 import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.custom_component.HorizontalOverscrollBox2
 import xcj.app.appsets.ui.compose.custom_component.ImageButtonComponent
 import xcj.app.appsets.ui.compose.search.NavigationSearchBar
+import xcj.app.appsets.ui.compose.search.NavigationSearchBarUsersSpace
 import xcj.app.appsets.ui.model.TabAction
 import xcj.app.appsets.ui.model.TabItem
+import xcj.app.appsets.usecase.MediaRemoteExoUseCase
 import xcj.app.appsets.usecase.NavigationUseCase
 import xcj.app.compose_share.components.DesignHDivider
 import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
 import xcj.app.compose_share.components.LocalHazedStateMap
+import xcj.app.compose_share.components.rememberHazeStateOf
 import xcj.app.compose_share.modifier.hazeEffectIfAvailable
+import kotlinx.coroutines.delay
 
 private const val TAG = "NavigationBar"
+
+/** Avoid stretching the search input into a very wide bar in landscape. */
+private val SEARCH_BAR_MAX_WIDTH = 280.dp
 
 @Composable
 fun NavigationBar(
@@ -105,8 +140,32 @@ private fun StandardNavigationBar(
     onSearchBarClick: () -> Unit,
     onBioClick: (Bio?) -> Unit,
 ) {
+    val mediaRemoteExoUseCase = LocalUseCaseOfMediaRemoteExo.current
     val navigationUseCase = LocalUseCaseOfNavigation.current
-    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_MAIN]
+    val currentRoute by navigationUseCase.currentRouteState
+    val audioPlayerState by mediaRemoteExoUseCase.audioPlayerState
+    val isAudioCardVisible by mediaRemoteExoUseCase.isAudioCardVisible
+    // The music library already has its own now-playing card and the playback
+    // page owns the full controls, so no floating playback pill there.
+    val hideAudioNavChrome = currentRoute == PageRouteNames.MusicLibraryPage ||
+            currentRoute == PageRouteNames.AudioPlaybackPage
+    val showAudioPill = !inSearchMode &&
+            !isAudioCardVisible &&
+            !hideAudioNavChrome &&
+            audioPlayerState.id != MediaRemoteExoUseCase.DEFAULT_EMPTY_UUID
+    val hazeState = rememberHazeStateOf(HAZE_KEY_OF_MAIN)
+    var tabRowVisible by remember { mutableStateOf(!inSearchMode) }
+    LaunchedEffect(inSearchMode) {
+        if (inSearchMode) {
+            tabRowVisible = false
+        } else {
+            // The pill collapses in 220ms. Restore the tabs just before it
+            // finishes; any earlier and the row overflows and the avatar is
+            // pushed off-screen.
+            delay(190)
+            tabRowVisible = true
+        }
+    }
     val modifierOverride = if (inSearchMode) {
         modifier
             .fillMaxWidth()
@@ -114,7 +173,7 @@ private fun StandardNavigationBar(
             .imePadding()
     } else {
         modifier
-            .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
+            .hazeEffectIfAvailable(hazeState, RectangleShape)
             .fillMaxWidth()
             .navigationBarsPadding()
             .imePadding()
@@ -123,70 +182,212 @@ private fun StandardNavigationBar(
         modifier = modifierOverride
     )
     {
-        if (!inSearchMode && !navigationUseCase.navigationBarStyle.isFloating) {
+        if (!inSearchMode) {
             DesignHDivider()
             Spacer(modifier = Modifier.height(6.dp))
         }
         val scrollState = rememberScrollState()
-        HorizontalOverscrollBox2(
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-            content = {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            // Keep one single row in both modes so the morph never overlaps
+            // two different navigation layouts.
+            val viewportWidth = maxWidth
+            val rowContentWidth = viewportWidth - 16.dp
+            // The width is animated inside NavigationSearchBar so the rest of
+            // the navigation bar is not recomposed on every animation frame.
+            // The glass avatar frame is 46dp.
+            val searchBarExpandedWidth = (rowContentWidth - 8.dp - 46.dp - 16.dp)
+                .coerceAtMost(SEARCH_BAR_MAX_WIDTH)
+                .coerceAtLeast(0.dp)
+            val searchBarTargetWidth = when {
+                inSearchMode -> searchBarExpandedWidth
+                showAudioPill -> 42.dp
+                else -> 88.dp
+            }
+            HorizontalOverscrollBox2(
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Row(
                     modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .horizontalScroll(state = scrollState),
-                    verticalAlignment = Alignment.CenterVertically
-                )
-                {
-                    AnimatedVisibility(
-                        visible = !inSearchMode
-                    ) {
-                        Row {
+                        // Keep the row height stable between normal and search
+                        // modes so the avatar does not jump vertically.
+                        .heightIn(min = 56.dp)
+                        // Always scrollable: if the tabs, pill, search and avatar
+                        // cannot fit, the row can be swiped instead of squeezing
+                        // the avatar. When they do fit, the min width keeps the
+                        // whole group centered.
+                        .horizontalScroll(scrollState)
+                        .widthIn(min = viewportWidth)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    // Gaps live inside the animated children so a disappearing
+                    // tab/pill also collapses its gap, avoiding a last-frame
+                    // avatar shift.
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    // Collapse the tab row in one layout pass. Animating its
+                    // width re-measured every tab (icons, labels, badges) on
+                    // each frame and was the main source of stutter while the
+                    // search pill morphed.
+                    if (!inSearchMode && tabRowVisible) {
+                        Row(
+                            modifier = Modifier.padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             tabItems.forEach { tabItem ->
                                 TabItemContainer(
                                     modifier = Modifier,
                                     hostVisible = hostVisible,
                                     tabItem = tabItem,
+                                    hideActions = showAudioPill,
                                     onTabClick = onTabClick
                                 )
                             }
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = showAudioPill,
+                        enter = fadeIn(tween(200)) +
+                                expandHorizontally(
+                                    animationSpec = tween(
+                                        durationMillis = 280,
+                                        easing = FastOutSlowInEasing
+                                    ),
+                                    expandFrom = Alignment.End
+                                ),
+                        exit = fadeOut(tween(200)) +
+                                shrinkHorizontally(
+                                    animationSpec = tween(
+                                        durationMillis = 280,
+                                        easing = FastOutSlowInEasing
+                                    ),
+                                    shrinkTowards = Alignment.End
+                                )
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AudioNavPill(
+                                title = audioPlayerState.title.ifBlank {
+                                    stringResource(xcj.app.appsets.R.string.audio)
+                                },
+                                progress = audioPlayerState.progress,
+                                isPlaying = audioPlayerState.isPlaying,
+                                onClick = {
+                                    mediaRemoteExoUseCase.isAudioCardVisible.value = true
+                                }
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                     }
 
                     NavigationSearchBar(
+                        targetWidth = searchBarTargetWidth,
+                        expandedWidth = searchBarExpandedWidth,
                         enable = enable,
                         inSearchMode = inSearchMode,
+                        compact = showAudioPill,
                         onBackClick = onBackClick,
                         onInputContent = onInputContent,
-                        onSearchBarClick = onSearchBarClick,
-                        onBioClick = onBioClick
+                        onSearchBarClick = onSearchBarClick
                     )
                     Spacer(modifier = Modifier.width(8.dp))
+                    // Keep the avatar outside the width-animated search subtree so
+                    // it is not recomposed/reloaded on every animation frame.
+                    NavigationSearchBarUsersSpace(onBioClick = onBioClick)
                 }
             }
-        )
+        }
     }
 }
+
+@Composable
+private fun AudioNavPill(
+    title: String,
+    progress: Float,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val fillFraction = progress.coerceIn(0f, 1f)
+    Box(
+        modifier = Modifier
+            .width(140.dp)
+            .height(42.dp)
+            .clip(CircleShape)
+            .background(colorScheme.surfaceVariant.copy(alpha = 0.55f), CircleShape)
+            .border(1.dp, colorScheme.outline.copy(alpha = 0.35f), CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        // Playback progress is expressed as a background fill, not a thin line.
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .fillMaxHeight()
+                .fillMaxWidth(fillFraction)
+                .background(colorScheme.onSurfaceVariant.copy(alpha = 0.10f))
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Icon(
+                modifier = Modifier.size(18.dp),
+                painter = painterResource(xcj.app.compose_share.R.drawable.ic_audiotrack_24),
+                contentDescription = null,
+                tint = colorScheme.onSurfaceVariant
+            )
+            Text(
+                modifier = Modifier.weight(1f),
+                text = title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = colorScheme.onSurface
+            )
+            if (isPlaying) {
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .background(colorScheme.onSurfaceVariant, CircleShape)
+                )
+            }
+        }
+    }
+}
+
 
 @Composable
 private fun TabItemContainer(
     modifier: Modifier = Modifier,
     hostVisible: Boolean,
     tabItem: TabItem,
+    hideActions: Boolean = false,
     onTabClick: (TabItem, TabAction?) -> Unit,
 ) {
     //TODO bug
     val itemIsSelectOverride = tabItem.isSelect
     Row(
-        modifier = modifier.animateContentSize(),
+        modifier = modifier.animateContentSize(
+            animationSpec = tween(
+                durationMillis = 280,
+                easing = FastOutSlowInEasing
+            )
+        ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spacer(modifier = Modifier.width(8.dp))
         if (tabItem.isShow()) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                // Balance the selected indicator / bottom placeholder so the
+                // tab icon center matches the search pill and avatar center.
+                Spacer(modifier = Modifier.height(4.dp))
                 TabItemMain(
                     tabItem = tabItem,
                     onTabClick = onTabClick
@@ -200,7 +401,7 @@ private fun TabItemContainer(
                             .width(8.dp)
                             .height(2.dp)
                             .background(
-                                MaterialTheme.colorScheme.secondary,
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                                 RoundedCornerShape(1.dp)
                             )
                     )
@@ -208,11 +409,17 @@ private fun TabItemContainer(
             }
         }
 
-        if (itemIsSelectOverride) {
+        if (itemIsSelectOverride && !hideActions && !tabItem.actions.isNullOrEmpty()) {
             Spacer(modifier = Modifier.width(8.dp))
             Column {
+                Spacer(modifier = Modifier.height(2.dp))
                 Row(
-                    modifier = Modifier.animateContentSize(),
+                    modifier = Modifier.animateContentSize(
+                        animationSpec = tween(
+                            durationMillis = 280,
+                            easing = FastOutSlowInEasing
+                        )
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     tabItem.actions?.forEach { tabAction ->
@@ -225,7 +432,7 @@ private fun TabItemContainer(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
             }
         }
     }
@@ -255,6 +462,7 @@ private fun TabItemAction(
             ImageButtonComponent(
                 uri = tabAction.icon,
                 resRotate = iconRotationState,
+                glass = true,
                 onClick = {
                     onTabClick(tabItem, tabAction)
                 }
@@ -275,6 +483,7 @@ private fun TabItemAction(
                 uri = tabAction.icon,
                 resRotate = iconRotationState,
                 useImage = false,
+                glass = true,
                 onClick = {
                     onTabClick(tabItem, tabAction)
                 }
@@ -285,6 +494,7 @@ private fun TabItemAction(
             ImageButtonComponent(
                 uri = tabAction.icon,
                 useImage = tabAction.action == TabAction.ACTION_ADD,
+                glass = true,
                 onClick = {
                     onTabClick(tabItem, tabAction)
                 }
@@ -305,6 +515,8 @@ private fun TabItemMain(
             ImageButtonComponent(
                 uri = tabItem.icon,
                 useImage = false,
+                glass = true,
+                selected = tabItem.isSelect,
                 onClick = {
                     onTabClick(tabItem, null)
                 }
@@ -325,6 +537,8 @@ private fun TabItemMain(
                 uri = tabItem.icon,
                 useImage = false,
                 resRotate = rotation.value,
+                glass = true,
+                selected = tabItem.isSelect,
                 onClick = {
                     onTabClick(tabItem, null)
                 }

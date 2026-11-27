@@ -15,7 +15,11 @@ import com.tencent.cos.xml.model.`object`.GetObjectRequest
 import com.tencent.cos.xml.transfer.TransferConfig
 import com.tencent.cos.xml.transfer.TransferManager
 import com.tencent.qcloud.core.auth.QCloudCredentialProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import xcj.app.io.components.FileIO.ProgressObserver
 import xcj.app.io.components.FileIO.UploadResultObserver
@@ -30,7 +34,6 @@ import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.starter.foundation.lazyStaticProvider
 import xcj.app.starter.test.LocalAndroidContextFileDir
 import xcj.app.starter.test.LocalApplication
-import xcj.app.starter.test.LocalPurpleCoroutineScope
 import java.io.File
 
 class SimpleFileIO : FileIO {
@@ -41,13 +44,30 @@ class SimpleFileIO : FileIO {
         private const val TAG = "SimpleFileIO"
 
         const val MESSAGE_KEY_ON_COMPONENTS_INITIALED = "on_components_initialed"
+
+        private const val PRESIGNED_URL_CACHE_TTL_MS = 6 * 60 * 60 * 1000L
+        private const val PRESIGN_ERROR_COOLDOWN_MS = 1_000L
     }
+
+    private data class CachedPresignedUrl(
+        val url: String,
+        val expiresAtMills: Long,
+    )
 
     var shouldActive: Boolean = true
 
-    var progressObserver: ProgressObserver? = null
-
     var uploadResultObserver: UploadResultObserver? = null
+
+    private val progressObservers =
+        java.util.concurrent.ConcurrentHashMap<String, ProgressObserver>()
+
+    override fun registerProgressObserver(observer: ProgressObserver) {
+        progressObservers[observer.id()] = observer
+    }
+
+    override fun unregisterProgressObserver(id: String) {
+        progressObservers.remove(id)
+    }
 
     private var cosXmlService: CosXmlSimpleService? = null
     private var transferManager: TransferManager? = null
@@ -55,6 +75,16 @@ class SimpleFileIO : FileIO {
     private var tencentCosInfoProvider: TencentCosInfoProvider? = null
 
     private var lastExceptionTimeMills = 0L
+
+    private val initMutex = Mutex()
+
+    /**
+     * The same object key used to produce a different signed URL on every mapping,
+     * which defeats Coil's memory/disk cache. Keep a signed URL for a while so
+     * repeated list refreshes reuse the exact same URL.
+     */
+    private val presignedUrlCache =
+        java.util.concurrent.ConcurrentHashMap<String, CachedPresignedUrl>()
 
     fun isThirdComponentsInit(): Boolean {
         return tencentCosInfoProvider != null
@@ -65,38 +95,57 @@ class SimpleFileIO : FileIO {
             return
         }
         PurpleLogger.current.d(TAG, "initThirdComponents")
+        if (this.tencentCosInfoProvider !== tencentCosInfoProvider) {
+            cosXmlService = null
+            transferManager = null
+        }
         this.tencentCosInfoProvider = tencentCosInfoProvider
         LocalMessenger.post(MESSAGE_KEY_ON_COMPONENTS_INITIALED, true)
     }
 
-    private suspend fun ensureCosXmlServiceIfNeeded() {
-        val tencentCosInfoProvider = tencentCosInfoProvider
-        if (tencentCosInfoProvider == null) {
-            return
+    private suspend fun ensureCosXmlServiceIfNeeded(): Boolean {
+        cosXmlService?.let { return true }
+        return initMutex.withLock {
+            cosXmlService?.let { return@withLock true }
+            val infoProvider = tencentCosInfoProvider ?: return@withLock false
+            try {
+                val tencentCosRegionBucket = infoProvider.getTencentCosRegionBucket()
+                    ?: return@withLock false
+                val myCredentialProvider: QCloudCredentialProvider =
+                    STSCredentialProvider(
+                        infoProvider
+                    )
+                val serviceConfig = CosXmlServiceConfig.Builder()
+                    .setRegion(tencentCosRegionBucket.region)
+                    .isHttps(true)
+                    .builder()
+                val service =
+                    CosXmlSimpleService(
+                        LocalApplication.current,
+                        serviceConfig,
+                        myCredentialProvider
+                    )
+                val transferConfig = TransferConfig.Builder().build()
+                cosXmlService = service
+                transferManager = TransferManager(service, transferConfig)
+                true
+            } catch (cancellationException: CancellationException) {
+                throw cancellationException
+            } catch (exception: Exception) {
+                PurpleLogger.current.d(
+                    TAG,
+                    "ensureCosXmlServiceIfNeeded failed:${exception.message}"
+                )
+                false
+            }
         }
-        val tencentCosRegionBucket = tencentCosInfoProvider.getTencentCosRegionBucket()
-        if (tencentCosRegionBucket == null) {
-            return
-        }
-        val myCredentialProvider: QCloudCredentialProvider =
-            STSCredentialProvider(
-                LocalPurpleCoroutineScope.current,
-                tencentCosInfoProvider
-            )
-        val serviceConfig = CosXmlServiceConfig.Builder()
-            .setRegion(tencentCosRegionBucket.region)
-            .isHttps(true)
-            .builder()
-        cosXmlService =
-            CosXmlSimpleService(LocalApplication.current, serviceConfig, myCredentialProvider)
-        val transferConfig = TransferConfig.Builder().build()
-        transferManager = TransferManager(cosXmlService, transferConfig)
     }
 
     fun destroy() {
         tencentCosInfoProvider = null
         transferManager = null
         cosXmlService = null
+        presignedUrlCache.clear()
     }
 
     private fun getUpdateResultListener(urlEndpoint: String): CosXmlResultListener {
@@ -136,12 +185,10 @@ class SimpleFileIO : FileIO {
 
     private fun getUploadProgressListener(urlEndpoint: String): CosXmlProgressListener {
         return CosXmlProgressListener { complete, target ->
-            val progressObserver = this@SimpleFileIO.progressObserver
-            if (progressObserver != null && progressObserver.id() == urlEndpoint) {
-                progressObserver.onProgress(urlEndpoint, target, complete)
-                if (target == complete && progressObserver.removeSelfWhenDone()) {
-                    this@SimpleFileIO.progressObserver = null
-                }
+            val progressObserver = progressObservers[urlEndpoint] ?: return@CosXmlProgressListener
+            progressObserver.onProgress(urlEndpoint, target, complete)
+            if (target == complete && progressObserver.removeSelfWhenDone()) {
+                progressObservers.remove(urlEndpoint)
             }
         }
     }
@@ -281,57 +328,48 @@ class SimpleFileIO : FileIO {
         if (!shouldActive) {
             return@withContext "http://localhost/"
         }
-        if (System.currentTimeMillis() - lastExceptionTimeMills < 10 * 1000) {
-            PurpleLogger.current.d(
-                TAG,
-                "generatePreSign, lastExceptionTimeMills is closer fo now, return"
-            )
-            return@withContext urlEndpoint
-        }
         if (urlEndpoint.isNullOrEmpty()) {
-            PurpleLogger.current.d(
-                TAG,
-                "generatePreSign, urlEndpoint is null or empty, return"
-            )
             return@withContext null
         }
         if (urlEndpoint.startWithHttpSchema()) {
-            PurpleLogger.current.d(
-                TAG,
-                "generatePreSign, urlEndpoint http or https schema, return"
-            )
-            return@withContext urlEndpoint
-        }
-        ensureCosXmlServiceIfNeeded()
-        val xmlService = cosXmlService
-        if (xmlService == null) {
-            PurpleLogger.current.d(
-                TAG,
-                "generatePreSign, cosXmlService is null, return"
-            )
             return@withContext urlEndpoint
         }
 
+        val now = System.currentTimeMillis()
+        if (now - lastExceptionTimeMills < PRESIGN_ERROR_COOLDOWN_MS) {
+            return@withContext null
+        }
+
+        val infixPath = objectPathOptions?.getInfixPath()
+        val cacheKey = "${infixPath.orEmpty()}|$urlEndpoint"
+        presignedUrlCache[cacheKey]?.let { cached ->
+            if (cached.expiresAtMills > now) {
+                return@withContext cached.url
+            }
+            presignedUrlCache.remove(cacheKey)
+        }
+
+        if (!ensureCosXmlServiceIfNeeded()) {
+            // The COS metadata request can fail transiently (especially on the
+            // first image of a list). Give it one quick retry before giving up.
+            delay(300)
+            if (!ensureCosXmlServiceIfNeeded()) {
+                return@withContext null
+            }
+        }
+        val xmlService = cosXmlService ?: return@withContext null
+
         val cosInfoProvider = tencentCosInfoProvider
         if (cosInfoProvider == null) {
-            PurpleLogger.current.d(
-                TAG,
-                "generatePreSign, tencentCosInfoProvider is null, return"
-            )
-            return@withContext urlEndpoint
+            return@withContext null
         }
 
         val tencentCosRegionBucket = cosInfoProvider.getTencentCosRegionBucket()
         if (tencentCosRegionBucket == null) {
-            PurpleLogger.current.d(
-                TAG,
-                "generatePreSign, tencentCosRegionBucket is null, return"
-            )
-            return@withContext urlEndpoint
+            return@withContext null
         }
         val bucket = tencentCosRegionBucket.bucketName
 
-        val infixPath = objectPathOptions?.getInfixPath()
         val cosPath = if (!infixPath.isNullOrEmpty()) {
             "${tencentCosRegionBucket.filePathPrefix}${infixPath}${urlEndpoint}"
         } else {
@@ -350,21 +388,30 @@ class SimpleFileIO : FileIO {
         try {
             val preSignedURL = xmlService.getPresignedURL(preSignedUrlRequest)
             lastExceptionTimeMills = 0
+            presignedUrlCache[cacheKey] = CachedPresignedUrl(
+                url = preSignedURL,
+                expiresAtMills = now + PRESIGNED_URL_CACHE_TTL_MS
+            )
             return@withContext preSignedURL
+        } catch (cancellationException: CancellationException) {
+            throw cancellationException
         } catch (e: CosXmlClientException) {
             lastExceptionTimeMills = System.currentTimeMillis()
-            PurpleLogger.current.d(
+            // Force a fresh service/credential provider on the next attempt.
+            cosXmlService = null
+            PurpleLogger.current.w(
                 TAG,
                 "generatePreSign, exception, ${e.message}"
             )
         } catch (e: Exception) {
             lastExceptionTimeMills = System.currentTimeMillis()
-            PurpleLogger.current.d(
+            cosXmlService = null
+            PurpleLogger.current.w(
                 TAG,
                 "generatePreSign, exception, ${e.message}"
             )
         }
-        return@withContext urlEndpoint
+        return@withContext null
     }
 
     override suspend fun getFile(path: String): File? {

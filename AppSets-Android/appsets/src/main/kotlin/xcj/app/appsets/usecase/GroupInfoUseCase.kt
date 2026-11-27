@@ -9,7 +9,7 @@ import xcj.app.appsets.ui.model.page_state.GroupInfoPageUIState
 import xcj.app.appsets.util.PictureUrlMapper
 import xcj.app.compose_share.dynamic.ComposeLifecycleAware
 import xcj.app.starter.android.util.PurpleLogger
-import xcj.app.starter.server.request
+import xcj.app.appsets.server.request
 
 class GroupInfoUseCase(
     private val userRepository: UserRepository,

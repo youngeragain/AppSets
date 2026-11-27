@@ -40,7 +40,8 @@ sealed interface SpotLight {
         val durationRawValue: Long = 0,
         val currentDuration: String = Constants.STR_EMPTY,
         val currentDurationRawValue: Long = 0,
-        val defaultOrder: Int = 1
+        val isPlaying: Boolean = false,
+        val defaultOrder: Int = 1,
     ) : SpotLight {
 
         val progress: Float

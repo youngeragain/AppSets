@@ -5,7 +5,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.google.ksp)
-    alias(libs.plugins.kotlin.android)
 }
 
 // apply(from = "custom_build.gradle")
@@ -93,7 +92,12 @@ configure<LibraryExtension> {
     }
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 dependencies {
+    testImplementation(libs.junit)
     implementation(project(":starter"))
     implementation(project(":io"))
     implementation(project(":compose_share"))
@@ -122,7 +126,6 @@ dependencies {
     implementation(libs.androidx.camera.camera2)
     implementation(libs.androidx.camera.lifecycle)
     implementation(libs.androidx.camera.view)
-    implementation(libs.androidx.camera.mlkit.vision)
 
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.core.splashscreen)
@@ -141,7 +144,7 @@ dependencies {
     implementation(libs.telephoto.zoomable)
     implementation(libs.telephoto.zoomable.peek.overlay)
 
-    implementation(libs.google.barcode.scanning)
+    implementation(libs.google.zxing)
     implementation(libs.rabbit.amqp)
 
     //implementation(libs.hilt.android)
@@ -150,5 +153,6 @@ dependencies {
 
     implementation(libs.androidx.recyclerview)
     implementation(libs.androidx.activity.ktx)
+    implementation(libs.androidx.activity.compose)
 }
 

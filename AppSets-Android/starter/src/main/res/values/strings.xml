@@ -38,4 +38,10 @@
 
 
     <string name="please_grant_permission_in_system_application_settings">Please grant permission in the System Application Settings</string>
+    <string name="crash_title">Application crashed</string>
+    <string name="crash_message">The app encountered an unexpected error. You can restart the app to continue.</string>
+    <string name="crash_details">Error details</string>
+    <string name="crash_show_logs">Show logs</string>
+    <string name="crash_hide_logs">Hide logs</string>
+    <string name="crash_restart">Restart app</string>
 </resources>

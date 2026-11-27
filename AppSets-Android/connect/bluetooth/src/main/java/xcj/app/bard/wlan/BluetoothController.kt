@@ -5,6 +5,7 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattConnectionSettings
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothGattServer
 import android.bluetooth.BluetoothGattServerCallback
@@ -25,6 +26,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
+import androidx.core.content.ContextCompat
 import android.provider.OpenableColumns
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -436,7 +438,7 @@ class BluetoothController(private val context: Context) {
         }
         val name = if (isEnabled) {
             try {
-                bluetoothAdapter?.name
+                bluetoothAdapter.name
             } catch (e: SecurityException) {
                 null
             }
@@ -1057,7 +1059,25 @@ class BluetoothController(private val context: Context) {
         }
 
         val device = bluetoothAdapter.getRemoteDevice(deviceDomain.address)
-        bluetoothGatt = device.connectGatt(context, false, gattCallback)
+        bluetoothGatt = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN) {
+            val settings = BluetoothGattConnectionSettings.Builder()
+                .setAutoConnectEnabled(false)
+                .setTransport(BluetoothDevice.TRANSPORT_LE)
+                .build()
+            device.connectGatt(
+                settings,
+                ContextCompat.getMainExecutor(context),
+                gattCallback
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            device.connectGatt(
+                context,
+                false,
+                gattCallback,
+                BluetoothDevice.TRANSPORT_LE
+            )
+        }
     }
 
     @SuppressLint("MissingPermission")

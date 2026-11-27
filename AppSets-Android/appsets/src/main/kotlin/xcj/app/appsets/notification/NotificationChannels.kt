@@ -6,7 +6,6 @@ import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import xcj.app.appsets.service.DataSyncService
 import xcj.app.appsets.service.IMService
 import xcj.app.appsets.service.MediaPlayback101Service
 
@@ -17,12 +16,6 @@ object NotificationChannels {
 
     private fun getDesignedChannels(): List<DesignNotificationChannel> {
         val channels = listOf(
-            DesignNotificationChannel(
-                DataSyncService.CHANNEL_ID,
-                xcj.app.appsets.R.string.app_notification_channel_data_sync,
-                xcj.app.appsets.R.string.app_notification_channel_data_sync_description,
-                NotificationManager.IMPORTANCE_MIN
-            ),
             DesignNotificationChannel(
                 IMService.CHANNEL_ID,
                 xcj.app.appsets.R.string.app_notification_channel_im_service,

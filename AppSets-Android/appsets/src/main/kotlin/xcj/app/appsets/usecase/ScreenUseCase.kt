@@ -14,8 +14,8 @@ import xcj.app.appsets.util.ktx.toastSuspend
 import xcj.app.compose_share.dynamic.ComposeLifecycleAware
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.starter.foundation.http.DesignResponse
-import xcj.app.starter.server.request
-import xcj.app.starter.server.requestRaw
+import xcj.app.appsets.server.request
+import xcj.app.appsets.server.requestRaw
 
 class ScreenUseCase(
     private val screenRepository: ScreenRepository,

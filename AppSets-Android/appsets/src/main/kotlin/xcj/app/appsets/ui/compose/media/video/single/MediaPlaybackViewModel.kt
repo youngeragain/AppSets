@@ -3,6 +3,7 @@ package xcj.app.appsets.ui.compose.media.video.single
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.annotation.OptIn
+import androidx.compose.runtime.mutableStateOf
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import com.google.gson.Gson
@@ -19,6 +20,8 @@ class MediaPlaybackViewModel : DesignViewModel() {
 
     private var videoUriJson: CommonURIJson? = null
 
+    val videoUriState = mutableStateOf<CommonURIJson?>(null)
+
     val mediaLocalExoUseCase: MediaLocalExoUseCase = MediaLocalExoUseCase()
 
     init {
@@ -30,8 +33,9 @@ class MediaPlaybackViewModel : DesignViewModel() {
             return
         }
         runCatching {
-            this.videoUriJson =
-                Gson().fromJson(videoUriJson, CommonURIJson::class.java)
+            val parsed = Gson().fromJson(videoUriJson, CommonURIJson::class.java)
+            this.videoUriJson = parsed
+            videoUriState.value = parsed
         }
     }
 
@@ -44,7 +48,7 @@ class MediaPlaybackViewModel : DesignViewModel() {
     }
 
     fun play() {
-        var videoURIJson = videoUriJson ?: return
+        val videoURIJson = videoUriJson ?: videoUriState.value ?: return
         mediaLocalExoUseCase.playVideo(videoURIJson, true)
     }
 

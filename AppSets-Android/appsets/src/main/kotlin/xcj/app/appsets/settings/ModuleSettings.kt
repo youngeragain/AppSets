@@ -1,16 +1,21 @@
 package xcj.app.appsets.settings
 
-import android.content.Context
-import androidx.core.content.edit
-import kotlinx.coroutines.Dispatchers
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.withContext
 import xcj.app.appsets.db.room.AppDatabase
 import xcj.app.appsets.notification.NotificationChannels
 import xcj.app.appsets.purple_module.ModuleConstant
 import xcj.app.appsets.purple_module.configCoil
+import xcj.app.starter.android.util.PurpleLogger
+import xcj.app.compose_share.modifier.HazeEffectSettings
+import xcj.app.compose_share.modifier.HazeEffectType
 import xcj.app.starter.android.ModuleHelper
+import xcj.app.starter.android.datastore.PreferencesStore
+import xcj.app.starter.android.datastore.preferencesStore
 import xcj.app.starter.foundation.FinalKeyedProvider
 import xcj.app.starter.foundation.Identifiable
 import xcj.app.starter.foundation.KeyedProvider
@@ -43,9 +48,43 @@ class AppSetsModuleSettings : ModuleSettings {
         const val KEY_IS_ENABLE_APP_CENTRAL = "is_enable_app_central"
         const val KEY_IS_ENABLE_OUTSIDE = "is_enable_outside"
         const val KEY_IS_ENABLE_CONVERSATION = "is_enable_conversation"
+        const val KEY_IS_ENABLE_MUSIC_LIBRARY = "is_enable_music_library"
+        const val KEY_NAV_TAB_ORDER = "nav_tab_order"
+
+        const val NAV_TAB_CONVERSATION = "conversation"
+        const val NAV_TAB_OUTSIDE = "outside"
+        const val NAV_TAB_APP_CENTER = "app_center"
+        const val NAV_TAB_MUSIC = "music"
+
+        // Conversation first, then the dynamic/outside feed and the app center.
+        val DEFAULT_NAV_TAB_ORDER = listOf(
+            NAV_TAB_CONVERSATION,
+            NAV_TAB_OUTSIDE,
+            NAV_TAB_APP_CENTER,
+            NAV_TAB_MUSIC
+        )
+
+        val ALL_NAV_TABS = listOf(
+            NAV_TAB_CONVERSATION,
+            NAV_TAB_OUTSIDE,
+            NAV_TAB_APP_CENTER,
+            NAV_TAB_MUSIC
+        )
+
+        const val KEY_HAZE_EFFECT_TYPE = "haze_effect_type"
+        const val KEY_HAZE_EFFECT_INTENSITY = "haze_effect_intensity"
+        const val KEY_LOGGING_ENABLED = "logging_enabled"
+        const val KEY_LOG_OVERLAY_ENABLED = "log_overlay_enabled"
+
+        const val HAZE_EFFECT_TYPE_GLASS = "glass"
+        const val HAZE_EFFECT_TYPE_BLUR = "blur"
+        const val DEFAULT_HAZE_EFFECT_INTENSITY = 0.6f
 
         const val KEY_APP_FEATURES = "app_features"
 
+        const val PREFERENCES_NAME = "app_settings"
+
+        @Synchronized
         fun get(): AppSetsModuleSettings {
             val moduleSettings =
                 ModuleHelper.get<AppSetsModuleSettings>(
@@ -81,9 +120,32 @@ class AppSetsModuleSettings : ModuleSettings {
         }
     }
 
-    private val appSettingSharedPreferences by lazy {
-        LocalApplication.current.getSharedPreferences("app_settings", Context.MODE_PRIVATE)
+    private val appSettingsStore: PreferencesStore by lazy {
+        preferencesStore(PREFERENCES_NAME)
     }
+
+    private val imBubbleAlignmentKey = stringPreferencesKey(KEY_IM_BUBBLE_ALIGNMENT)
+    private val imMessageDeliveryTypeKey = stringPreferencesKey(KEY_IM_MESSAGE_DELIVERY_TYPE)
+    private val imMessageShowDateKey = booleanPreferencesKey(KEY_IS_IM_MESSAGE_SHOW_DATE)
+    private val imMessageDateShowSecondsKey =
+        booleanPreferencesKey(KEY_IS_IM_MESSAGE_DATE_SHOW_SECONDS)
+    private val imMessageReliabilityKey = booleanPreferencesKey(KEY_IS_IM_MESSAGE_RELIABILITY)
+    private val isAppFirstLaunchKey = booleanPreferencesKey(KEY_IS_APP_FIRST_LAUNCH)
+    private val enableAppCentralKey = booleanPreferencesKey(KEY_IS_ENABLE_APP_CENTRAL)
+    private val enableOutsideKey = booleanPreferencesKey(KEY_IS_ENABLE_OUTSIDE)
+    private val enableConversationKey = booleanPreferencesKey(KEY_IS_ENABLE_CONVERSATION)
+    private val enableMusicLibraryKey = booleanPreferencesKey(KEY_IS_ENABLE_MUSIC_LIBRARY)
+    private val navTabOrderKey = stringPreferencesKey(KEY_NAV_TAB_ORDER)
+    private val hazeEffectTypeKey = stringPreferencesKey(KEY_HAZE_EFFECT_TYPE)
+    private val hazeEffectIntensityKey = floatPreferencesKey(KEY_HAZE_EFFECT_INTENSITY)
+    private val loggingEnabledKey = booleanPreferencesKey(KEY_LOGGING_ENABLED)
+    private val logOverlayEnabledKey = booleanPreferencesKey(KEY_LOG_OVERLAY_ENABLED)
+
+    var hazeEffectType: String = HAZE_EFFECT_TYPE_GLASS
+    var hazeEffectIntensity: Float = DEFAULT_HAZE_EFFECT_INTENSITY
+
+    var isLoggingEnabled: Boolean = false
+    var isLogOverlayEnabled: Boolean = false
 
     var imMessageDeliveryType: String = IM_MESSAGE_DELIVERY_TYPE_RT
     var imBubbleAlignment: String = IM_BUBBLE_ALIGNMENT_START_END
@@ -95,57 +157,64 @@ class AppSetsModuleSettings : ModuleSettings {
 
     var appFeatures: AppFeatures = AppFeatures()
 
+    /** Order of the bottom navigation tabs, using the NAV_TAB_* keys. */
+    var navTabOrder: List<String> = DEFAULT_NAV_TAB_ORDER
+
     override suspend fun init() {
-        prepareNotificationsChanelConfig()
+        ModuleConfig.reload()
         prepareCoilConfig()
         prepareSettingsConfig()
     }
 
-    private suspend fun prepareSettingsConfig() {
-        withContext(Dispatchers.IO) {
-            isBackgroundIMEnable =
-                appSettingSharedPreferences.getBoolean(
-                    KEY_IS_IM_MESSAGE_RELIABILITY,
-                    false
-                )
-            imMessageDeliveryType =
-                appSettingSharedPreferences.getString(
-                    KEY_IM_MESSAGE_DELIVERY_TYPE,
-                    IM_MESSAGE_DELIVERY_TYPE_RT
-                ) ?: IM_MESSAGE_DELIVERY_TYPE_RT
-            imBubbleAlignment =
-                appSettingSharedPreferences.getString(
-                    KEY_IM_BUBBLE_ALIGNMENT,
-                    IM_BUBBLE_ALIGNMENT_START_END
-                ) ?: IM_BUBBLE_ALIGNMENT_START_END
+    /**
+     * Work that is not required for the first UI/ViewModel initialization can be
+     * scheduled after Purple is ready. Notification channels are a typical case.
+     */
+    suspend fun initDeferredComponents() {
+        prepareNotificationsChanelConfig()
+    }
 
-            isImMessageShowDate =
-                appSettingSharedPreferences.getBoolean(
-                    KEY_IS_IM_MESSAGE_SHOW_DATE,
-                    true
-                )
-            isImMessageDateShowSeconds =
-                appSettingSharedPreferences.getBoolean(
-                    KEY_IS_IM_MESSAGE_DATE_SHOW_SECONDS,
-                    false
-                )
-            appFeatures = AppFeatures(
-                homePageFeatures = HomePageFeatures(
-                    isEnableAppCentral = appSettingSharedPreferences.getBoolean(
-                        KEY_IS_ENABLE_APP_CENTRAL,
-                        true
-                    ),
-                    isEnableOutSide = appSettingSharedPreferences.getBoolean(
-                        KEY_IS_ENABLE_OUTSIDE,
-                        true
-                    ),
-                    isEnableConversation = appSettingSharedPreferences.getBoolean(
-                        KEY_IS_ENABLE_CONVERSATION,
-                        true
-                    )
-                )
+    private suspend fun prepareSettingsConfig() {
+        val preferences = appSettingsStore.preferences.first()
+        isBackgroundIMEnable = preferences[imMessageReliabilityKey] ?: false
+        imMessageDeliveryType = preferences[imMessageDeliveryTypeKey]
+            ?: IM_MESSAGE_DELIVERY_TYPE_RT
+        imBubbleAlignment = preferences[imBubbleAlignmentKey]
+            ?: IM_BUBBLE_ALIGNMENT_START_END
+        isImMessageShowDate = preferences[imMessageShowDateKey] ?: true
+        isImMessageDateShowSeconds = preferences[imMessageDateShowSecondsKey] ?: false
+        appFeatures = AppFeatures(
+            homePageFeatures = HomePageFeatures(
+                isEnableAppCentral = preferences[enableAppCentralKey] ?: true,
+                isEnableOutSide = preferences[enableOutsideKey] ?: true,
+                isEnableConversation = preferences[enableConversationKey] ?: true,
+                isEnableMusicLibrary = preferences[enableMusicLibraryKey] ?: true
             )
+        )
+        val storedTabOrder = preferences[navTabOrderKey]
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+        navTabOrder = normalizeNavTabOrder(storedTabOrder)
+        hazeEffectType = preferences[hazeEffectTypeKey] ?: HAZE_EFFECT_TYPE_GLASS
+        hazeEffectIntensity = (preferences[hazeEffectIntensityKey]
+            ?: DEFAULT_HAZE_EFFECT_INTENSITY)
+            .coerceIn(0f, 1f)
+        applyHazeSettingsToRuntime()
+        isLoggingEnabled = preferences[loggingEnabledKey] ?: false
+        isLogOverlayEnabled = preferences[logOverlayEnabledKey] ?: false
+        PurpleLogger.current.enable = isLoggingEnabled
+        LogOverlaySettings.visible = isLogOverlayEnabled
+    }
+
+    private fun applyHazeSettingsToRuntime() {
+        HazeEffectSettings.effectType = if (hazeEffectType == HAZE_EFFECT_TYPE_BLUR) {
+            HazeEffectType.BLUR
+        } else {
+            HazeEffectType.GLASS
         }
+        HazeEffectSettings.intensity = hazeEffectIntensity.coerceIn(0f, 1f)
     }
 
     private fun prepareNotificationsChanelConfig() {
@@ -160,89 +229,103 @@ class AppSetsModuleSettings : ModuleSettings {
 
     suspend fun onIMBubbleAlignmentChanged(alignment: String) {
         imBubbleAlignment = alignment
-        appSettingSharedPreferences.edit {
-            putString(KEY_IM_BUBBLE_ALIGNMENT, alignment)
-        }
+        appSettingsStore.put(imBubbleAlignmentKey, alignment)
     }
 
     suspend fun onIMMessageDeliveryTypeChanged(deliveryType: String) {
-        withContext(Dispatchers.IO) {
-            imMessageDeliveryType = deliveryType
-            appSettingSharedPreferences.edit {
-                putString(KEY_IM_MESSAGE_DELIVERY_TYPE, deliveryType)
-            }
-        }
+        imMessageDeliveryType = deliveryType
+        appSettingsStore.put(imMessageDeliveryTypeKey, deliveryType)
     }
 
     suspend fun onIsIMMessageShowDateChanged(show: Boolean) {
-        withContext(Dispatchers.IO) {
-            isImMessageShowDate = show
-            appSettingSharedPreferences.edit {
-                putBoolean(KEY_IS_IM_MESSAGE_SHOW_DATE, show)
-            }
-        }
+        isImMessageShowDate = show
+        appSettingsStore.put(imMessageShowDateKey, show)
     }
 
     suspend fun onIsIMMessageDateShowSecondsChanged(show: Boolean) {
-        withContext(Dispatchers.IO) {
-            isImMessageDateShowSeconds = show
-            appSettingSharedPreferences.edit {
-                putBoolean(KEY_IS_IM_MESSAGE_DATE_SHOW_SECONDS, show)
-            }
-        }
+        isImMessageDateShowSeconds = show
+        appSettingsStore.put(imMessageDateShowSecondsKey, show)
     }
 
     suspend fun onIsIMMessageReliabilityChanged(show: Boolean) {
-        withContext(Dispatchers.IO) {
-            isBackgroundIMEnable = show
-            appSettingSharedPreferences.edit {
-                putBoolean(KEY_IS_IM_MESSAGE_RELIABILITY, show)
-            }
-        }
+        isBackgroundIMEnable = show
+        appSettingsStore.put(imMessageReliabilityKey, show)
+    }
+
+    fun applyHazeEffectType(type: String) {
+        hazeEffectType =
+            if (type == HAZE_EFFECT_TYPE_BLUR) HAZE_EFFECT_TYPE_BLUR else HAZE_EFFECT_TYPE_GLASS
+        applyHazeSettingsToRuntime()
+    }
+
+    fun applyHazeEffectIntensity(intensity: Float) {
+        hazeEffectIntensity = intensity.coerceIn(0f, 1f)
+        applyHazeSettingsToRuntime()
+    }
+
+    suspend fun onHazeEffectTypeChanged(type: String) {
+        applyHazeEffectType(type)
+        appSettingsStore.put(hazeEffectTypeKey, hazeEffectType)
+    }
+
+    suspend fun onHazeEffectIntensityChanged(intensity: Float) {
+        applyHazeEffectIntensity(intensity)
+        appSettingsStore.put(hazeEffectIntensityKey, hazeEffectIntensity)
+    }
+
+    suspend fun onLoggingEnabledChanged(enabled: Boolean) {
+        isLoggingEnabled = enabled
+        PurpleLogger.current.enable = enabled
+        appSettingsStore.put(loggingEnabledKey, enabled)
+    }
+
+    suspend fun onLogOverlayEnabledChanged(enabled: Boolean) {
+        isLogOverlayEnabled = enabled
+        LogOverlaySettings.visible = enabled
+        appSettingsStore.put(logOverlayEnabledKey, enabled)
     }
 
     suspend fun onIsEnableAppCentralChanged(enable: Boolean) {
-        withContext(Dispatchers.IO) {
-            appFeatures.homePageFeatures.isEnableAppCentral = enable
-            appSettingSharedPreferences.edit {
-                putBoolean(KEY_IS_ENABLE_APP_CENTRAL, enable)
-            }
-        }
+        appFeatures.homePageFeatures.isEnableAppCentral = enable
+        appSettingsStore.put(enableAppCentralKey, enable)
     }
 
     suspend fun onIsEnableOutsideChanged(enable: Boolean) {
-        withContext(Dispatchers.IO) {
-            appFeatures.homePageFeatures.isEnableOutSide = enable
-            appSettingSharedPreferences.edit {
-                putBoolean(KEY_IS_ENABLE_OUTSIDE, enable)
-            }
-        }
+        appFeatures.homePageFeatures.isEnableOutSide = enable
+        appSettingsStore.put(enableOutsideKey, enable)
     }
 
     suspend fun onIsEnableConversationChanged(enable: Boolean) {
-        withContext(Dispatchers.IO) {
-            appFeatures.homePageFeatures.isEnableConversation = enable
-            appSettingSharedPreferences.edit {
-                putBoolean(KEY_IS_ENABLE_CONVERSATION, enable)
-            }
-        }
+        appFeatures.homePageFeatures.isEnableConversation = enable
+        appSettingsStore.put(enableConversationKey, enable)
+    }
+
+    suspend fun onIsEnableMusicLibraryChanged(enable: Boolean) {
+        appFeatures.homePageFeatures.isEnableMusicLibrary = enable
+        appSettingsStore.put(enableMusicLibraryKey, enable)
+    }
+
+    suspend fun onNavTabOrderChanged(order: List<String>) {
+        navTabOrder = normalizeNavTabOrder(order)
+        appSettingsStore.put(navTabOrderKey, navTabOrder.joinToString(","))
+    }
+
+    private fun normalizeNavTabOrder(order: List<String>): List<String> {
+        val known = ALL_NAV_TABS.toSet()
+        val selected = order.filter { it in known }.distinct()
+        return selected + ALL_NAV_TABS.filterNot { it in selected }
     }
 
     fun isAppFirstLaunch(): Flow<Boolean> {
         return flow {
-            val isFirstLaunch = withContext(Dispatchers.IO) {
-                val isFirst = appSettingSharedPreferences.getBoolean(
-                    KEY_IS_APP_FIRST_LAUNCH,
-                    true
-                )
+            var isFirst = true
+            appSettingsStore.edit { preferences ->
+                isFirst = preferences[isAppFirstLaunchKey] ?: true
                 if (isFirst) {
-                    appSettingSharedPreferences.edit {
-                        putBoolean(KEY_IS_APP_FIRST_LAUNCH, false)
-                    }
+                    preferences[isAppFirstLaunchKey] = false
                 }
-                isFirst
             }
-            emit(isFirstLaunch)
+            emit(isFirst)
         }
     }
 }
@@ -250,7 +333,8 @@ class AppSetsModuleSettings : ModuleSettings {
 data class HomePageFeatures(
     var isEnableAppCentral: Boolean = true,
     var isEnableOutSide: Boolean = true,
-    var isEnableConversation: Boolean = true
+    var isEnableConversation: Boolean = true,
+    var isEnableMusicLibrary: Boolean = true,
 )
 
 data class AppFeatures(val homePageFeatures: HomePageFeatures = HomePageFeatures())

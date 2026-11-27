@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
-import com.google.mlkit.vision.barcode.common.Barcode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -24,8 +23,8 @@ import xcj.app.appsets.util.compose_state.SingleStateUpdater
 import xcj.app.compose_share.dynamic.ComposeLifecycleAware
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.starter.foundation.http.DesignResponse
-import xcj.app.starter.server.request
-import xcj.app.starter.server.requestRaw
+import xcj.app.appsets.server.request
+import xcj.app.appsets.server.requestRaw
 import xcj.app.starter.util.QrCodeUtil
 
 class QRCodeUseCase(
@@ -209,16 +208,16 @@ class QRCodeUseCase(
         }
     }
 
-    fun onScannedBarcode(activity: Activity, barcode: Barcode) {
+    fun onScannedBarcode(activity: Activity, rawValue: String) {
         PurpleLogger.current.d(TAG, "onScannedBarcode")
-        val barRawString = barcode.rawValue
+        val barRawString = rawValue
         //asqr:login:provider_id:code:state
-        if (barRawString?.startsWith(APPSETS_DESIGN_URI_QRCODE_PREFIX) == false) {
+        if (!barRawString.startsWith(APPSETS_DESIGN_URI_QRCODE_PREFIX)) {
             PurpleLogger.current.d(TAG, "onScannedBarcode, code found but not support 1")
             makeOthersQRCodeInfo(barRawString)
             return
         }
-        val split = barcode.rawValue?.split(APPSETS_DESIGN_URI_SPLIT_CHAR) ?: return
+        val split = barRawString.split(APPSETS_DESIGN_URI_SPLIT_CHAR)
         if (split.size <= 2) {
             PurpleLogger.current.d(TAG, "onScannedBarcode, code found but not support 2")
             makeOthersQRCodeInfo(barRawString)

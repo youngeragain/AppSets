@@ -17,11 +17,15 @@ class AndroidContexts(application: Application) {
     }
 
     private val activities: LinkedHashMap<Activity, Lifecycle.State> = linkedMapOf()
-    private val services: MutableList<Context> = mutableListOf()
+    private var androidContextFileDir: AndroidContextFileDir? = null
 
     init {
         LocalApplication.provide(application)
         LocalActivities.provide(activities)
+        // These providers and the lifecycle callback must be ready before the
+        // first Activity starts. Only directory creation is deferred to IO.
+        provideFileDirs(application)
+        initComponentLifecycleCallback()
     }
 
     fun isApplicationInBackground(): Boolean {
@@ -39,8 +43,7 @@ class AndroidContexts(application: Application) {
     }
 
     fun simpleInit() {
-        initDirs()
-        initComponentLifecycleCallback()
+        createDirs()
     }
 
     private fun initComponentLifecycleCallback() {
@@ -48,54 +51,60 @@ class AndroidContexts(application: Application) {
         LocalApplication.current.registerActivityLifecycleCallbacks(designAppComponentCallback)
     }
 
-    private fun initDirs() {
+    private fun provideFileDirs(application: Application) {
         runCatching {
-            PurpleLogger.current.d(
+            val externalFiles = application.getExternalFilesDir(null) ?: application.filesDir
+            val externalCache = application.externalCacheDir ?: application.cacheDir
+            val publicDownloads = Environment.getExternalStoragePublicDirectory(
+                Environment.DIRECTORY_DOWNLOADS
+            ) ?: File(application.filesDir, "Downloads")
+
+            val fileDir = AndroidContextFileDir(
+                dynamicAARDir = File(externalFiles, "dynamic_aar").path,
+                dynamicAAROPTDir = File(externalFiles, "dynamic_aar/opt").path,
+                errorsCacheDir = File(externalCache, "errors").path,
+                logsCacheDir = File(externalCache, "logs").path,
+                tempCacheDir = File(externalCache, "temp").path,
+                tempFilesCacheDir = File(externalCache, "temp/files").path,
+                tempImagesCacheDir = File(externalCache, "temp/images").path,
+                tempVideosCacheDir = File(externalCache, "temp/videos").path,
+                tempDbsCacheDir = File(externalCache, "temp/dbs").path,
+                tempAudiosCacheDir = File(externalCache, "temp/audios").path,
+                appSetsShareDir = File(publicDownloads, "AppSets/ContentShare").path,
+            )
+            androidContextFileDir = fileDir
+            LocalAndroidContextFileDir.provide(fileDir)
+        }.onFailure {
+            PurpleLogger.current.e(
                 TAG,
-                "initDirs, init cache dir file paths on purple init"
+                "provideFileDirs failed, file directories may be unavailable",
+                it
             )
-            val parentPath0 = LocalApplication.current.getExternalFilesDir(null)?.path ?: return
-            val childPaths0 = listOf(
-                "/dynamic_aar",
-                "/dynamic_aar/opt"
-            )
-            createDirsIfNeeded(parentPath0, childPaths0)
-            val parentPath1 =
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)?.path
-            val childPaths1 = listOf(
-                "/AppSets/ContentShare"
-            )
-            createDirsIfNeeded(parentPath1, childPaths1)
-            val childPaths = listOf(
-                "/errors", "/logs", "/temp", "/temp/files",
-                "/temp/images", "/temp/videos", "/temp/dbs",
-                "/temp/audios"
-            )
-            val parentPath = LocalApplication.current.externalCacheDir?.path
-            createDirsIfNeeded(parentPath, childPaths)
-            val androidContextFileDir = AndroidContextFileDir(
-                dynamicAARDir = parentPath0 + childPaths0[0],
-                dynamicAAROPTDir = parentPath0 + childPaths0[1],
-                errorsCacheDir = parentPath + childPaths[0],
-                logsCacheDir = parentPath + childPaths[1],
-                tempCacheDir = parentPath + childPaths[2],
-                tempFilesCacheDir = parentPath + childPaths[3],
-                tempImagesCacheDir = parentPath + childPaths[4],
-                tempVideosCacheDir = parentPath + childPaths[5],
-                tempDbsCacheDir = parentPath + childPaths[6],
-                tempAudiosCacheDir = parentPath + childPaths[7],
-                appSetsShareDir = parentPath1 + childPaths1[0],
-            )
-            LocalAndroidContextFileDir.provide(androidContextFileDir)
         }
     }
 
-    private fun createDirsIfNeeded(parentPath: String?, childPaths: List<String>) {
-        childPaths.forEach {
-            val dir = File(parentPath + it)
-            if (!dir.exists()) {
-                dir.mkdirs()
+    private fun createDirs() {
+        val fileDir = androidContextFileDir ?: return
+        runCatching {
+            listOf(
+                fileDir.dynamicAARDir,
+                fileDir.dynamicAAROPTDir,
+                fileDir.errorsCacheDir,
+                fileDir.logsCacheDir,
+                fileDir.tempCacheDir,
+                fileDir.tempFilesCacheDir,
+                fileDir.tempImagesCacheDir,
+                fileDir.tempVideosCacheDir,
+                fileDir.tempDbsCacheDir,
+                fileDir.tempAudiosCacheDir,
+                fileDir.appSetsShareDir,
+            ).forEach { path ->
+                if (!path.isNullOrEmpty()) {
+                    File(path).mkdirs()
+                }
             }
+        }.onFailure {
+            PurpleLogger.current.e(TAG, "createDirs failed", it)
         }
     }
 

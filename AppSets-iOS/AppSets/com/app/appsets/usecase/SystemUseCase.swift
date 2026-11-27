@@ -44,6 +44,17 @@ class SystemUseCase {
         context.startService(intent)
     }
     
+    func getWeatherInfo(
+        locationName: String,
+        longitude: String,
+        latitude: String
+    ) async -> WeatherInfo? {
+        let temperatureInfo = [
+            TemperatureInfo(time: Int64(Date().timeIntervalSince1970 * 1000), temperature: 0.0, description: nil)
+        ]
+        return WeatherInfo(temperatureInfo: temperatureInfo)
+    }
+    
     public static func startServiceToSyncAllFromLocal(_ context: Context) {
         PurpleLogger.current.d(SystemUseCase.TAG, "startServiceToSyncAllFromLocal")
         let intent = Intent(context: context, componentType: MainService.self)

@@ -25,20 +25,16 @@ import xcj.app.appsets.ui.compose.LocalNavControllers
 import xcj.app.appsets.ui.compose.LocalUseCaseOfConversation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNavigation
 import xcj.app.appsets.ui.compose.LocalUseCaseOfNowSpaceContent
-import xcj.app.appsets.ui.compose.LocalUseCaseOfQRCode
 import xcj.app.appsets.ui.compose.LocalUseCaseOfScreen
 import xcj.app.appsets.ui.compose.LocalUseCaseOfSearch
 import xcj.app.appsets.ui.compose.LocalUseCaseOfSystem
 import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.media.video.fall.MediaFallActivity
-import xcj.app.appsets.ui.compose.settings.LiteSettingsSheetContent
 import xcj.app.appsets.ui.model.TabAction
 import xcj.app.appsets.ui.model.TabItem
 import xcj.app.appsets.ui.model.state.NowSpaceContent
 import xcj.app.appsets.usecase.ConversationUseCase
 import xcj.app.appsets.usecase.ScreenUseCase
-import xcj.app.compose_share.components.LocalVisibilityComposeStateProvider
-import xcj.app.compose_share.ui.viewmodel.VisibilityComposeStateViewModel.Companion.bottomSheetState
 
 @Composable
 fun NavigationBarContainer(
@@ -47,9 +43,6 @@ fun NavigationBarContainer(
     val context = LocalContext.current
     val navController = LocalNavControllers.current[KEY_MAIN_NAVI_CONTROLLER]!!
     val navigationUseCase = LocalUseCaseOfNavigation.current
-    val visibilityComposeStateProvider = LocalVisibilityComposeStateProvider.current
-    val qrCodeUseCase = LocalUseCaseOfQRCode.current
-    val systemUseCase = LocalUseCaseOfSystem.current
     val searchUseCase = LocalUseCaseOfSearch.current
     val screenUseCase = LocalUseCaseOfScreen.current
     val conversationUseCase = LocalUseCaseOfConversation.current
@@ -71,90 +64,53 @@ fun NavigationBarContainer(
     }
     val isBarVisible by navigationUseCase.barVisible
     val tabItems by navigationUseCase.barTabItems
-    val overrideModifier = if (navigationUseCase.navigationBarStyle.isFloating) {
-        modifier
-            .padding(12.dp)
-            .clip(CircleShape)
-            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-    } else {
-        modifier
-    }
-    Box(modifier = overrideModifier) {
-        NavigationBar(
-            modifier = modifier,
-            visible = isBarVisible,
-            enable = isBarEnable,
-            inSearchMode = inSearchMode,
-            tabItems = tabItems,
-            onTabClick = { tab, tabAction ->
-                coroutineScope.launch {
-                    handleTabClick(
-                        context,
-                        tab,
-                        tabAction,
-                        navController,
-                        screenUseCase,
-                        conversationUseCase
-                    )
-                }
-            },
-            onSearchBarClick = {
-                navController.navigate(PageRouteNames.SearchPage)
-            },
-            onBackClick = {
-                navController.navigateUp()
-            },
-            onInputContent = {
-                searchUseCase.updateKeywords(it)
-            },
-            onBioClick = { bio ->
-                val loginUserBio = LocalAccountManager.userInfo
-                if (bio != null && bio != loginUserBio) {
-                    conversationUseCase.updateCurrentSessionByBio(bio)
-                    navController.navigate(PageRouteNames.ConversationDetailsPage) {
-                        popUpTo(PageRouteNames.ConversationDetailsPage) {
-                            inclusive = true
-                        }
-                    }
-                    return@NavigationBar
-                }
-                val bottomSheetState = visibilityComposeStateProvider.bottomSheetState()
-                bottomSheetState.show(null) {
-                    val generatedQRCodeInfo by qrCodeUseCase.generatedQRCodeInfo
-                    LiteSettingsSheetContent(
-                        qrCodeInfo = generatedQRCodeInfo,
-                        onBioClick = {
-                            val bio = LocalAccountManager.userInfo
-                            coroutineScope.launch {
-                                onBioClick(context, navController, bio)
-                            }
-                        },
-                        onSettingsClick = {
-                            navController.navigate(PageRouteNames.SettingsPage)
-                        },
-                        onSettingsLoginClick = {
-                            coroutineScope.launch {
-                                systemUseCase.loginToggle(context, navController)
-                            }
-                        },
-                        onGenQRCodeClick = {
-                            coroutineScope.launch {
-                                qrCodeUseCase.requestGenerateQRCode(null)
-                            }
-                        },
-                        onToScanQRCodeClick = {
-                            navigateToCameraActivity(context, navController)
-                        },
-                        onQRCodeConfirmClick = {
-                            coroutineScope.launch {
-                                qrCodeUseCase.doConfirm()
-                            }
-                        }
-                    )
-                }
+    NavigationBar(
+        modifier = modifier,
+        visible = isBarVisible,
+        enable = isBarEnable,
+        inSearchMode = inSearchMode,
+        tabItems = tabItems,
+        onTabClick = { tab, tabAction ->
+            coroutineScope.launch {
+                handleTabClick(
+                    context,
+                    tab,
+                    tabAction,
+                    navController,
+                    screenUseCase,
+                    conversationUseCase
+                )
             }
-        )
-    }
+        },
+        onSearchBarClick = {
+            navController.navigate(PageRouteNames.SearchPage)
+        },
+        onBackClick = {
+            navController.navigateUp()
+        },
+        onInputContent = {
+            searchUseCase.updateKeywords(it)
+        },
+        onBioClick = { bio ->
+            val loginUserBio = LocalAccountManager.userInfo
+            if (bio != null && bio != loginUserBio) {
+                conversationUseCase.updateCurrentSessionByBio(bio)
+                navController.navigate(PageRouteNames.ConversationDetailsPage) {
+                    popUpTo(PageRouteNames.ConversationDetailsPage) {
+                        inclusive = true
+                    }
+                }
+                return@NavigationBar
+            }
+            // The avatar opens Settings. Tapping it again while Settings is
+            // already the current destination should be a no-op instead of
+            // pushing another copy of the page.
+            if (currentRoute == PageRouteNames.SettingsPage) {
+                return@NavigationBar
+            }
+            navController.navigate(PageRouteNames.SettingsPage)
+        }
+    )
 
 }
 
@@ -211,14 +167,14 @@ private suspend fun handleTabClick(
         }
     } else if (!tab.isSelect) {
         navController.navigate(tab.routeName, navOptions {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
-            }
+            popUpTo(navController.graph.findStartDestination().id)
             // Avoid multiple copies of the same destination when
             // reselecting the same item
             launchSingleTop = true
-            // Restore state when reselecting a previously selected item
-            restoreState = true
+            // Always land on the tab root. Restoring the previously saved
+            // tab stack could bring back a global page that was opened on
+            // top of the tab (for example Settings opened from the music
+            // library), so tapping the tab appeared to open Settings instead.
         })
     }
 }

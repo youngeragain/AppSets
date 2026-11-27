@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -40,7 +39,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -57,7 +55,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -75,6 +72,8 @@ import xcj.app.appsets.ui.compose.content_selection.ContentSelectionResult
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.HideNavBar
 import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
+import xcj.app.appsets.ui.compose.custom_component.WaitingOverlay
+import xcj.app.appsets.ui.compose.custom_component.waitingBlur
 import xcj.app.appsets.ui.compose.custom_component.preview_tooling.DesignPreviewCompositionLocalProvider
 import xcj.app.appsets.ui.compose.theme.ExtraLarge2
 import xcj.app.appsets.ui.model.GroupInfoForCreate
@@ -137,8 +136,13 @@ fun CreateGroupPage(
         startAnimation = true
     }
 
+    val isCreating = createGroupPageUIState is CreateGroupPageUIState.Creating
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-        VerticalOverscrollBox(modifier = Modifier.widthIn(max = TextFieldDefaults.MinWidth * 2)) {
+        VerticalOverscrollBox(
+            modifier = Modifier
+                .widthIn(max = TextFieldDefaults.MinWidth * 2)
+                .waitingBlur(isCreating)
+        ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
@@ -409,73 +413,17 @@ fun CreateGroupPage(
                     onConfirmClick(groupInfoForCreate)
                 }
             )
-
-            CreateGroupIndicator(createGroupPageUIState = createGroupPageUIState)
         }
+
+        CreateGroupIndicator(createGroupPageUIState = createGroupPageUIState)
     }
 
 }
 
 @Composable
 private fun CreateGroupIndicator(createGroupPageUIState: CreateGroupPageUIState) {
-    AnimatedVisibility(
+    WaitingOverlay(
         visible = createGroupPageUIState is CreateGroupPageUIState.Creating,
-        enter = fadeIn(tween(400)) + scaleIn(tween(400), initialScale = 0.8f),
-        exit = fadeOut(tween(300)) + scaleOut(tween(300), targetScale = 1.2f),
-    ) {
-        val infiniteTransition = rememberInfiniteTransition(label = "loading")
-        val rotation by infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1500, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "rotation"
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.2f))
-                .clickable(enabled = false) {},
-            contentAlignment = Alignment.Center
-        ) {
-            Surface(
-                shape = MaterialTheme.shapes.extraLarge,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 8.dp,
-                shadowElevation = 12.dp,
-                modifier = Modifier.padding(24.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(vertical = 24.dp, horizontal = 32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(72.dp),
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                            strokeWidth = 2.dp,
-                            progress = { 1f }
-                        )
-                        Image(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .rotate(rotation),
-                            painter = painterResource(xcj.app.compose_share.R.drawable.ic_launcher_foreground),
-                            contentDescription = null
-                        )
-                    }
-                    Text(
-                        text = stringResource(xcj.app.appsets.R.string.processing),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-        }
-    }
+        text = stringResource(xcj.app.appsets.R.string.processing)
+    )
 }

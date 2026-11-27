@@ -106,7 +106,7 @@
         #{screenId},
         #{reviewPassed},
         0,
-        ${isPublic},
+        #{isPublic},
         current_timestamp(),
         current_timestamp()
         );

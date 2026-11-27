@@ -72,9 +72,9 @@
         FROM
         user_screen_2022
         <where>
-            uid = #{uid} and is_public=1
+            uid = #{uid}
             <if test="checkReviewResult">
-                AND system_review_result=1
+                AND is_public=1 AND system_review_result=1
             </if>
             <if test="orderByTime">
                 ORDER BY post_time DESC

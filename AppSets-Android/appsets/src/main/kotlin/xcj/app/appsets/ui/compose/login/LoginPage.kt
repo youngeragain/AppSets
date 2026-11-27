@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -45,7 +44,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -59,6 +57,8 @@ import xcj.app.appsets.ui.compose.LocalUseCaseOfQRCode
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.HideNavBar
 import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
+import xcj.app.appsets.ui.compose.custom_component.WaitingOverlay
+import xcj.app.appsets.ui.compose.custom_component.waitingBlur
 import xcj.app.appsets.ui.model.page_state.LoginPageUIState
 import xcj.app.appsets.ui.model.state.QRCodeInfoScannedState
 import xcj.app.appsets.usecase.NavigationUseCase
@@ -129,8 +129,13 @@ fun LoginPage(
             qrCodeUseCase.onComposeDispose("page dispose")
         }
     }
+    val isLogging = loginPageUIState is LoginPageUIState.Logging
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-        VerticalOverscrollBox(modifier = Modifier.widthIn(max = TextFieldDefaults.MinWidth * 2)) {
+        VerticalOverscrollBox(
+            modifier = Modifier
+                .widthIn(max = TextFieldDefaults.MinWidth * 2)
+                .waitingBlur(isLogging)
+        ) {
             LoginComponent2(
                 modifier = Modifier.fillMaxSize(),
                 loginPageUIState = loginPageUIState,
@@ -144,12 +149,12 @@ fun LoginPage(
                 onQRCodeLoginClick = onQRCodeLoginButtonClick
             )
 
-            LoginIndicator(loginPageUIState = loginPageUIState)
-
             BackActionTopBar(
                 onBackClick = onBackClick
             )
         }
+
+        LoginIndicator(loginPageUIState = loginPageUIState)
     }
 }
 
@@ -288,46 +293,8 @@ private fun LoginComponent1(
 
 @Composable
 private fun LoginIndicator(loginPageUIState: LoginPageUIState) {
-    AnimatedVisibility(
+    WaitingOverlay(
         visible = loginPageUIState is LoginPageUIState.Logging,
-        enter = fadeIn(tween()) + scaleIn(
-            tween(),
-            2f
-        ),
-        exit = fadeOut(tween()) + scaleOut(
-            tween(),
-            0.2f
-        ),
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .background(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = MaterialTheme.colorScheme.surface
-                    )
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline,
-                        MaterialTheme.shapes.extraLarge
-                    )
-                    .padding(vertical = 12.dp, horizontal = 20.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Image(
-                        modifier = Modifier.size(68.dp),
-                        painter = painterResource(xcj.app.compose_share.R.drawable.ic_launcher_foreground),
-                        contentDescription = null
-                    )
-                    Text(stringResource(xcj.app.appsets.R.string.logging_in), fontSize = 12.sp)
-                }
-
-            }
-        }
-    }
+        text = stringResource(xcj.app.appsets.R.string.logging_in)
+    )
 }

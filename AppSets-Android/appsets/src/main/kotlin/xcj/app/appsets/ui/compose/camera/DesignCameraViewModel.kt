@@ -1,7 +1,6 @@
 package xcj.app.appsets.ui.compose.camera
 
 import android.app.Activity
-import com.google.mlkit.vision.barcode.common.Barcode
 import xcj.app.appsets.server.repository.QRCodeRepository
 import xcj.app.appsets.server.repository.UserRepository
 import xcj.app.appsets.usecase.QRCodeUseCase
@@ -23,7 +22,7 @@ class DesignCameraViewModel : VisibilityComposeStateViewModel() {
         UserRepository.getInstance()
     )
 
-    fun updateCode(activity: Activity, barcode: Barcode) {
-        qrCodeUseCase.onScannedBarcode(activity, barcode)
+    fun updateCode(activity: Activity, rawValue: String) {
+        qrCodeUseCase.onScannedBarcode(activity, rawValue)
     }
 }

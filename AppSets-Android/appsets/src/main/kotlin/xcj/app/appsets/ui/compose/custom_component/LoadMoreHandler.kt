@@ -7,7 +7,6 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -18,7 +17,7 @@ fun LoadMoreHandler(
     buffer: Int = 3,
     onLoaderMore: suspend () -> Unit
 ) {
-    val shouldLoadMoreState by remember {
+    val shouldLoadMoreState = remember {
         derivedStateOf {
             var needRequest = false
             when (scrollableState) {
@@ -43,17 +42,13 @@ fun LoadMoreHandler(
             needRequest
         }
     }
-    LaunchedEffect(
-        key1 = shouldLoadMoreState,
-        block = {
-            snapshotFlow {
-                shouldLoadMoreState
-            }.distinctUntilChanged()
-                .collect {
-                    if (it) {
-                        onLoaderMore()
-                    }
+    LaunchedEffect(key1 = scrollableState) {
+        snapshotFlow { shouldLoadMoreState.value }
+            .distinctUntilChanged()
+            .collect {
+                if (it) {
+                    onLoaderMore()
                 }
-        }
-    )
+            }
+    }
 }

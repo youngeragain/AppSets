@@ -14,6 +14,7 @@ class LocalDataProvider {
         PurpleLogger.current.d(LocalDataProvider.TAG, "clear")
         UserDefaults.standard.removeObject(forKey: LocalAccountManager.SPK_USER_INFO)
         UserDefaults.standard.removeObject(forKey: ApiDesignEncodeStr.tokenStrToMd5)
+        UserDefaults.standard.synchronize()
     }
 
     static func save<D: Codable>(_ key: String, any: D) -> Bool {
@@ -23,6 +24,9 @@ class LocalDataProvider {
             let jsonData = try encoder.encode(any)
             if let jsonString = String(data: jsonData, encoding: .utf8) {
                 UserDefaults.standard.set(jsonString, forKey: key)
+                // Persist immediately; the app can be terminated right after
+                // login and the session must survive the next launch.
+                UserDefaults.standard.synchronize()
             }
         } catch let error {
             PurpleLogger.current.d(LocalDataProvider.TAG, "save, key:\(key), any:\(any), encode failed \(error)")

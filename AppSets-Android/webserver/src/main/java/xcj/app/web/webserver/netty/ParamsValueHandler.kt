@@ -282,7 +282,7 @@ object ParamsValueHandler {
             if (type == String::class.java) {
                 return rawValue.toString()
             }
-            if (type.name == "int" || type == Int::class.java || type == java.lang.Integer::class.java) {
+            if (type.name == "int" || type == Int::class.java || type == Int::class.javaObjectType) {
                 return rawValue.toString().toIntOrNull()
             }
             if (type.name == "float" || type == Float::class.java) {

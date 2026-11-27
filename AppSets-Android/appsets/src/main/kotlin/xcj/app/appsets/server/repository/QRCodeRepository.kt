@@ -78,6 +78,7 @@ class QRCodeRepository(private val qrCodeApi: QRCodeApi) {
         private const val TAG = "QRCodeRepository"
         private var INSTANCE: QRCodeRepository? = null
 
+        @Synchronized
         fun getInstance(): QRCodeRepository {
             if (INSTANCE == null) {
                 val api = ApiProvider.provide(QRCodeApi::class.java)

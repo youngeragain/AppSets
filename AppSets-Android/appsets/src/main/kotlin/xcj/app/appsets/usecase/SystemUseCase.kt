@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.navigation.NavController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -21,7 +22,6 @@ import xcj.app.appsets.server.model.UserInfo
 import xcj.app.appsets.server.model.WeatherInfo
 import xcj.app.appsets.server.repository.AppSetsRepository
 import xcj.app.appsets.server.repository.UserRepository
-import xcj.app.appsets.service.DataSyncService
 import xcj.app.appsets.service.IMService
 import xcj.app.appsets.settings.AppSetsModuleSettings
 import xcj.app.appsets.settings.ModuleConfig
@@ -38,6 +38,7 @@ import xcj.app.appsets.util.compose_state.SingleStateUpdater
 import xcj.app.appsets.util.ktx.toast
 import xcj.app.appsets.util.ktx.toastSuspend
 import xcj.app.appsets.util.message_digest.MessageDigestUtil
+import xcj.app.appsets.worker.DataSyncScheduler
 import xcj.app.compose_share.components.BottomSheetVisibilityComposeState
 import xcj.app.compose_share.components.VisibilityComposeStateProvider
 import xcj.app.compose_share.dynamic.ComposeLifecycleAware
@@ -45,8 +46,8 @@ import xcj.app.compose_share.ui.viewmodel.VisibilityComposeStateViewModel.Compan
 import xcj.app.starter.android.ProjectConstants
 import xcj.app.starter.android.ui.model.PlatformPermissionsUsage
 import xcj.app.starter.android.util.PurpleLogger
-import xcj.app.starter.server.request
-import xcj.app.starter.server.requestRaw
+import xcj.app.appsets.server.request
+import xcj.app.appsets.server.requestRaw
 import xcj.app.starter.test.LocalAndroidContextFileDir
 import xcj.app.starter.test.LocalApplication
 import xcj.app.starter.test.LocalPurpleCoroutineScope
@@ -59,29 +60,52 @@ class SystemUseCase(
 
     private val requestIdMap: MutableMap<String, String> = mutableMapOf()
 
-    suspend fun initAppToken() {
-        PurpleLogger.current.d(TAG, "initAppToken")
-        request {
-            appSetsRepository.getAppToken()
-        }.onSuccess {
-            LocalAccountManager.saveAppToken(it)
-        }.onFailure {
-            PurpleLogger.current.e(TAG, "initAppToken failed!")
-        }
+    suspend fun initAppToken(): Boolean {
+        return initAppTokenWithRetry()
     }
 
-    suspend fun updateIMBrokerProperties() {
-        if (!ModuleConfig.isNeedUpdateImBrokerProperties()) {
-            return
-        }
-        request {
-            appSetsRepository.getIMBrokerProperties()
-        }.onSuccess { properties ->
-            if (properties.isEmpty()) {
-                return
+    suspend fun initAppTokenWithRetry(maxAttempts: Int = 4): Boolean {
+        repeat(maxAttempts) { attempt ->
+            val appToken = request {
+                appSetsRepository.getAppToken()
+            }.getOrNull()
+            if (!appToken.isNullOrEmpty()) {
+                LocalAccountManager.saveAppToken(appToken)
+                return true
             }
-            ModuleConfig.updateImBrokerProperties(properties)
+            PurpleLogger.current.e(
+                TAG,
+                "initAppToken failed, attempt:${attempt + 1}/$maxAttempts"
+            )
+            if (attempt < maxAttempts - 1) {
+                delay((1000L * (1 shl attempt)).coerceAtMost(8000L))
+            }
         }
+        PurpleLogger.current.e(TAG, "initAppToken failed after $maxAttempts attempts")
+        return false
+    }
+
+    suspend fun updateIMBrokerProperties(maxAttempts: Int = 3): Boolean {
+        if (!ModuleConfig.isNeedUpdateImBrokerProperties()) {
+            return true
+        }
+        repeat(maxAttempts) { attempt ->
+            val properties = request {
+                appSetsRepository.getIMBrokerProperties()
+            }.getOrNull()
+            if (!properties.isNullOrEmpty()) {
+                ModuleConfig.updateImBrokerProperties(properties)
+                return true
+            }
+            PurpleLogger.current.e(
+                TAG,
+                "updateIMBrokerProperties failed, attempt:${attempt + 1}/$maxAttempts"
+            )
+            if (attempt < maxAttempts - 1) {
+                delay((attempt + 1) * 1000L)
+            }
+        }
+        return false
     }
 
     suspend fun showPlatformPermissionUsageTipsIfNeeded(
@@ -121,7 +145,7 @@ class SystemUseCase(
             context.packageManager.getPackageInfo(context.packageName, 0)
         }
         request {
-            appSetsRepository.checkUpdate(packageInfo.versionCode)
+            appSetsRepository.checkUpdate(PackageInfoCompat.getLongVersionCode(packageInfo).toInt())
         }.onSuccess {
             if (!it.canUpdate) {
                 return
@@ -608,8 +632,8 @@ class SystemUseCase(
         return WeatherInfo(temperatureInfo)
     }
 
-    suspend fun restoreLoginStatusStateIfNeeded() {
-        LocalAccountManager.restoreLoginStatusStateIfNeeded()
+    suspend fun restoreLoginStatusStateIfNeeded(notifyLogin: Boolean = true) {
+        LocalAccountManager.restoreLoginStatusStateIfNeeded(notifyLogin)
     }
 
     companion object {
@@ -618,6 +642,7 @@ class SystemUseCase(
 
         private var INSTANCE: SystemUseCase? = null
 
+        @Synchronized
         fun getInstance(): SystemUseCase {
             return INSTANCE ?: run {
                 val useCase = SystemUseCase(
@@ -630,57 +655,27 @@ class SystemUseCase(
 
 
         fun startServiceToSyncFriendsFromServer(context: Context) {
-            val intent = Intent(context, DataSyncService::class.java)
-            intent.putExtra(
-                DataSyncService.KEY_WHAT_TO_DO,
-                DataSyncService.DO_TO_SYNC_USER_FRIENDS_FROM_SERVER
-            )
-            ContextCompat.startForegroundService(context, intent)
+            DataSyncScheduler.startSyncFriendsFromServer(context)
         }
 
         fun startServiceToSyncGroupsFromServer(context: Context) {
-            val intent = Intent(context, DataSyncService::class.java)
-            intent.putExtra(
-                DataSyncService.KEY_WHAT_TO_DO,
-                DataSyncService.DO_TO_SYNC_USER_GROUPS_FROM_SERVER
-            )
-            ContextCompat.startForegroundService(context, intent)
+            DataSyncScheduler.startSyncGroupsFromServer(context)
         }
 
         fun startServiceToSyncAllFromServer(context: Context) {
-            val intent = Intent(context, DataSyncService::class.java)
-            intent.putExtra(
-                DataSyncService.KEY_WHAT_TO_DO,
-                DataSyncService.DO_TO_SYNC_USER_DATA_FROM_SERVER
-            )
-            ContextCompat.startForegroundService(context, intent)
+            DataSyncScheduler.startSyncAllFromServer(context)
         }
 
         fun startServiceToSyncFriendsFromLocal(context: Context) {
-            val intent = Intent(context, DataSyncService::class.java)
-            intent.putExtra(
-                DataSyncService.KEY_WHAT_TO_DO,
-                DataSyncService.DO_TO_SYNC_USER_FRIENDS_FROM_LOCAL
-            )
-            ContextCompat.startForegroundService(context, intent)
+            DataSyncScheduler.startSyncFriendsFromLocal(context)
         }
 
         fun startServiceToSyncGroupsFromLocal(context: Context) {
-            val intent = Intent(context, DataSyncService::class.java)
-            intent.putExtra(
-                DataSyncService.KEY_WHAT_TO_DO,
-                DataSyncService.DO_TO_SYNC_USER_GROUPS_FROM_LOCAL
-            )
-            ContextCompat.startForegroundService(context, intent)
+            DataSyncScheduler.startSyncGroupsFromLocal(context)
         }
 
         fun startServiceToSyncAllFromLocal(context: Context) {
-            val intent = Intent(context, DataSyncService::class.java)
-            intent.putExtra(
-                DataSyncService.KEY_WHAT_TO_DO,
-                DataSyncService.DO_TO_SYNC_USER_DATA_FROM_LOCAL
-            )
-            ContextCompat.startForegroundService(context, intent)
+            DataSyncScheduler.startSyncAllFromLocal(context)
         }
 
         fun getAppSetsPackageVersionName(context: Context): String? {

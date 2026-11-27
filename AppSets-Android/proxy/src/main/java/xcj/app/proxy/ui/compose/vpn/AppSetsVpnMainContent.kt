@@ -25,7 +25,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -49,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
+import xcj.app.compose_share.components.CenteredDialogContainer
 import xcj.app.compose_share.components.DesignTextField
 
 @Composable
@@ -163,23 +163,23 @@ fun VpnSwitcherPage(onConnectButtonClick: (Boolean) -> Unit) {
             )
         }
 
-        if (showHelp) {
-            ModalBottomSheet(
-                onDismissRequest = {
-                    showHelp = false
-                }
+        CenteredDialogContainer(
+            visible = showHelp,
+            onDismissRequest = {
+                showHelp = false
+            },
+            maxWidth = 480.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(20.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
             ) {
-                Column(
-                    modifier = Modifier
-                        .padding(12.dp)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = "Build from ToyVpn, more information see:\nhttps://android.googlesource.com/platform/development/+/master/samples/ToyVpn",
-                        fontSize = 12.sp
-                    )
-                }
+                Text(
+                    text = "Build from ToyVpn, more information see:\nhttps://android.googlesource.com/platform/development/+/master/samples/ToyVpn",
+                    fontSize = 12.sp
+                )
             }
         }
     }

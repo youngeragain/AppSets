@@ -1,6 +1,7 @@
 package xcj.app.starter.test
 
 import android.content.res.Configuration
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import xcj.app.starter.android.util.PurpleLogger
@@ -27,6 +28,19 @@ abstract class PurpleContext :
 
     val definitionInstanceMap: MutableMap<Any, PurpleBeanDefinition> = mutableMapOf()
 
+    private val readyDeferred = CompletableDeferred<Unit>()
+
+    val isReady: Boolean
+        get() = readyDeferred.isCompleted
+
+    suspend fun awaitReady() {
+        readyDeferred.await()
+    }
+
+    fun markReady() {
+        readyDeferred.complete(Unit)
+    }
+
     init {
         val exceptionHandler =
             DesignExceptionHandler()
@@ -37,7 +51,6 @@ abstract class PurpleContext :
     }
 
     override suspend fun onInit() {
-        LocalPurpleEventPublisher.provide(this)
         DefinitionsCollector().collectDefinitions(this)
         DefinitionsInstantiator().doInitDefinitions(this)
         AnythingComponentLoader().loadComponents(this)

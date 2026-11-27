@@ -1,175 +1,137 @@
 package xcj.app.starter.android.util
 
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.Looper
 import android.os.Message
+import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.Observer
+import java.util.Collections
+import java.util.IdentityHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
+/**
+ * Process-local message delivery used by [LocalMessenger].
+ *
+ * Messages may be posted from any thread, but delivery is always marshalled to
+ * the main thread because observers are lifecycle-aware UI/ViewModel callbacks.
+ */
 class DesignMessageDeliver : Handler.Callback {
 
     companion object {
         private const val TAG = "DesignMessageDeliver"
-
-        private const val DELIVERY_TYPE_MAIN_THREAD = 0
-
-        private const val DELIVERY_TYPE_OTHER_THREAD = 1
     }
 
-    private var deliveryThreadType = DELIVERY_TYPE_OTHER_THREAD
+    private val mainHandler: Handler by lazy {
+        Handler(Looper.getMainLooper(), this)
+    }
 
-    private var mMainThreadHandler: Handler? = null
+    // Copy-on-write so re-entrant observe/remove calls during dispatch cannot
+    // invalidate the iterator or throw ConcurrentModificationException.
+    private val keyedObservers = CopyOnWriteArrayList<KeyedObserver<Any, Any>>()
 
-    private var mOtherThreadHandler: Handler? = null
-
-    private val keyedObservers: MutableList<KeyedObserver<Any, Any>> = mutableListOf()
+    // Identity keyed by lifecycle owner. Comparing by hashCode alone can remove
+    // or suppress the wrong owner's observers when hash codes collide.
+    private val lifecycleObservers = Collections.synchronizedMap(
+        IdentityHashMap<LifecycleOwner, LifecycleObserver>()
+    )
 
     override fun handleMessage(message: Message): Boolean {
-        val messageWrapper = message.obj as? MessageWrapper<*, *> ?: return false
-        when (deliveryThreadType) {
-            DELIVERY_TYPE_MAIN_THREAD -> {
-                PurpleLogger.current.d(
-                    TAG,
-                    "delivery for key:${messageWrapper.key} on MainThread, message:$message"
-                )
-            }
+        val messageWrapper = message.obj as? MessageWrapper<*, *> ?: return true
+        val content = messageWrapper.content ?: return true
 
-            DELIVERY_TYPE_OTHER_THREAD -> {
-                PurpleLogger.current.d(
+        keyedObservers.forEach { keyedObserver ->
+            if (keyedObserver.key != messageWrapper.key) {
+                return@forEach
+            }
+            if (keyedObserver.lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED) {
+                return@forEach
+            }
+            try {
+                keyedObserver.observer.onChanged(content)
+            } catch (throwable: Throwable) {
+                // One bad observer must not stop delivery to the remaining
+                // observers for the same key.
+                PurpleLogger.current.e(
                     TAG,
-                    "delivery for key:${messageWrapper.key} on OtherThread, message:$message"
+                    "observer dispatch failed, key:${messageWrapper.key}, " +
+                            "owner:${keyedObserver.lifecycleOwner.javaClass.simpleName}",
+                    throwable
                 )
             }
         }
-        for (keyedObserver in keyedObservers) {
-            val shouldDelivery = keyedObserver.key == messageWrapper.key
-            if (shouldDelivery) {
-                PurpleLogger.current.d(
-                    TAG,
-                    "delivery for key:${messageWrapper.key}, keyedObserver:[${keyedObserver.key},${keyedObserver.lifecycleOwnerName},${keyedObserver.lifecycleOwnerHash}]"
-                )
-                val content = messageWrapper.content
-                if (content != null) {
-                    keyedObserver.observer.onChanged(content)
-                }
-            }
-        }
-        return false
+        return true
     }
 
     fun <K, V> post(key: K, value: V?, delayed: Long = 0L) {
-        val msg = Message.obtain().apply {
+        val message = Message.obtain().apply {
             obj = MessageWrapper(key, value)
         }
-        when (deliveryThreadType) {
-            DELIVERY_TYPE_MAIN_THREAD -> {
-                if (mMainThreadHandler == null) {
-                    mMainThreadHandler = Handler(Looper.getMainLooper(), this)
-                }
-                mMainThreadHandler?.sendMessageDelayed(msg, delayed)
-            }
-
-            DELIVERY_TYPE_OTHER_THREAD -> {
-                if (mOtherThreadHandler == null) {
-                    mOtherThreadHandler = run {
-                        val handlerThread = HandlerThread("DesignMessageDeliverThread")
-                        handlerThread.start()
-                        Handler(handlerThread.looper, this)
-                    }
-                }
-                mOtherThreadHandler?.sendMessageDelayed(msg, delayed)
-            }
-        }
+        mainHandler.sendMessageDelayed(message, delayed.coerceAtLeast(0L))
     }
 
-    @Throws
     fun <K, V> observe(
         lifecycleOwner: LifecycleOwner,
         key: K,
         observer: Observer<V>,
     ) {
-        PurpleLogger.current.d(TAG, "observe, key:$key, observer:$observer")
-        if (Thread.currentThread() != Looper.getMainLooper().thread) {
-            PurpleLogger.current.d(TAG, "observe, can't observe from non-main thread! return")
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            // Lifecycle registration must happen on the main thread. Marshal
+            // instead of silently dropping the observer.
+            PurpleLogger.current.w(
+                TAG,
+                "observe from ${Thread.currentThread().name}, post registration to main"
+            )
+            mainHandler.post {
+                storeKeyedObserver(lifecycleOwner, key, observer)
+            }
             return
         }
-
         storeKeyedObserver(lifecycleOwner, key, observer)
     }
 
+    @Suppress("UNCHECKED_CAST")
     private fun <K, V> storeKeyedObserver(
         lifecycleOwner: LifecycleOwner,
         key: K,
         observer: Observer<V>,
     ) {
-        PurpleLogger.current.d(TAG, "storeKeyedObserver, key:$key")
-        var shouldCreateLifecycleEventObserver = true
-        for (keyObserver in keyedObservers) {
-            if (keyObserver.lifecycleOwnerHash == lifecycleOwner.hashCode()) {
-                PurpleLogger.current.d(
-                    TAG,
-                    "storeKeyedObserver, key:$key's mapped LifecycleOwner is exist a LifecycleObserver! owner is:$lifecycleOwner"
-                )
-                shouldCreateLifecycleEventObserver = false
-                break
-            }
-        }
-        val keyObserver = KeyedObserver(
-            key,
-            observer,
-            lifecycleOwner.javaClass.simpleName,
-            lifecycleOwner.hashCode()
-        )
-        val anyAnyKeyedObserver = (keyObserver as? KeyedObserver<Any, Any>)
-
-        if (anyAnyKeyedObserver == null) {
-            PurpleLogger.current.d(TAG, "storeKeyedObserver, keyObserver cast failed!")
+        if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED) {
+            PurpleLogger.current.w(
+                TAG,
+                "ignore observe for destroyed owner:${lifecycleOwner.javaClass.simpleName}, key:$key"
+            )
             return
         }
-        keyedObservers.add(keyObserver)
-        if (shouldCreateLifecycleEventObserver) {
-            createLifecycleEventObserver(lifecycleOwner)
+
+        val keyedObserver = KeyedObserver(key, observer, lifecycleOwner)
+        keyedObservers.add(keyedObserver as KeyedObserver<Any, Any>)
+
+        if (!lifecycleObservers.containsKey(lifecycleOwner)) {
+            createLifecycleObserver(lifecycleOwner)
         }
     }
 
-    private fun createLifecycleEventObserver(
-        lifecycleOwner: LifecycleOwner,
-    ) {
-        PurpleLogger.current.d(TAG, "createLifecycleEventObserver for source:$lifecycleOwner")
-        val lifecycleEventObserver = object : LifecycleEventObserver {
-            override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
-                if (event == Lifecycle.Event.ON_DESTROY) {
-                    PurpleLogger.current.d(
-                        TAG,
-                        "onStateChanged, source:${source} has destroy, remove this LifecycleEventObserver and all keyedObserver!"
-                    )
-                    removeKeyedObserver(source)
-                    source.lifecycle.removeObserver(this)
-                }
-            }
-        }
-
-        lifecycleOwner.lifecycle.addObserver(lifecycleEventObserver)
-    }
-
-
-    private fun removeKeyedObserver(
-        source: LifecycleOwner,
-    ) {
-        val iterator = keyedObservers.iterator()
-        while (iterator.hasNext()) {
-            val keyedObserver = iterator.next()
-            if (keyedObserver.lifecycleOwnerHash == source.hashCode()) {
+    private fun createLifecycleObserver(lifecycleOwner: LifecycleOwner) {
+        val lifecycleObserver = object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) {
                 PurpleLogger.current.d(
                     TAG,
-                    "removeKeyedObserver for key:${keyedObserver.key}, source:${source}"
+                    "owner destroyed, remove observers for:${owner.javaClass.simpleName}"
                 )
-                iterator.remove()
+                removeKeyedObserver(owner)
+                owner.lifecycle.removeObserver(this)
+                lifecycleObservers.remove(owner)
             }
         }
+        lifecycleObservers[lifecycleOwner] = lifecycleObserver
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+    }
+
+    private fun removeKeyedObserver(source: LifecycleOwner) {
+        keyedObservers.removeAll { it.lifecycleOwner === source }
     }
 }
 
@@ -182,6 +144,5 @@ data class MessageWrapper<K, V>(
 data class KeyedObserver<K, V>(
     val key: K,
     val observer: Observer<V>,
-    val lifecycleOwnerName: String,
-    val lifecycleOwnerHash: Int,
+    val lifecycleOwner: LifecycleOwner,
 )

@@ -5,6 +5,8 @@
 //  Created by caiju Xu on 2024/12/20.
 //
 
+import Foundation
+
 class AppConfiguration{
     var canSignUp:Bool
     var apiSchema:String
@@ -36,18 +38,37 @@ class AppConfig {
     
     private var updating: Bool = false
     
-    var appConfiguration: AppConfiguration = AppConfiguration(
-        canSignUp: true,
-        apiSchema: "https",
-        apiHost: "192.168.165.184",
-        apiPort: 8084,
-        apiUrl: "",
-        appSetsAppId: "APPSETS2023071579019880338529",
-        imBrokerProperties: ""
-    )
-    
+    var appConfiguration: AppConfiguration
+
+    private enum Keys {
+        static let schema = "settings.server.schema"
+        static let host = "settings.server.host"
+        static let port = "settings.server.port"
+    }
+
     private init(){
-        
+        let defaults = UserDefaults.standard
+        appConfiguration = AppConfiguration(
+            canSignUp: true,
+            apiSchema: defaults.string(forKey: Keys.schema) ?? "https",
+            apiHost: defaults.string(forKey: Keys.host) ?? "8.137.93.144",
+            apiPort: defaults.object(forKey: Keys.port) as? Int ?? 3401,
+            apiUrl: "",
+            appSetsAppId: "APPSETS2023071579019880338529",
+            imBrokerProperties: ""
+        )
+    }
+
+    func updateServer(schema: String, host: String, port: Int) {
+        PurpleLogger.current.d(AppConfig.TAG, "updateServer, schema:\(schema), host:\(host), port:\(port)")
+        appConfiguration.apiSchema = schema
+        appConfiguration.apiHost = host
+        appConfiguration.apiPort = port
+        appConfiguration.apiUrl = ""
+        let defaults = UserDefaults.standard
+        defaults.set(schema, forKey: Keys.schema)
+        defaults.set(host, forKey: Keys.host)
+        defaults.set(port, forKey: Keys.port)
     }
     
     

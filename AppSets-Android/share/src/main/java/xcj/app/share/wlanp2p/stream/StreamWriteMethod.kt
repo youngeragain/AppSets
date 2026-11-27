@@ -2,23 +2,26 @@ package xcj.app.share.wlanp2p.stream
 
 import android.content.Context
 import android.net.Uri
-import kotlinx.coroutines.delay
-import xcj.app.web.webserver.base.DataProgressInfoPool
-import xcj.app.web.webserver.interfaces.ProgressListener
 import xcj.app.share.wlanp2p.base.DataHandleExceptionListener
 import xcj.app.share.wlanp2p.base.WriteFunction
 import xcj.app.share.wlanp2p.base.WriteMethod
+import xcj.app.share.wlanp2p.common.FrameProtocol
 import xcj.app.share.wlanp2p.common.ReadThread
 import xcj.app.share.wlanp2p.common.WriteThread
 import xcj.app.starter.android.util.FileUtil
 import xcj.app.starter.android.util.PurpleLogger
-import xcj.app.starter.util.ByteUtil
 import xcj.app.starter.util.ContentType
+import xcj.app.web.webserver.base.DataProgressInfoPool
+import xcj.app.web.webserver.base.ProgressThrottle
+import xcj.app.web.webserver.interfaces.ProgressListener
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.EOFException
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.net.Socket
-import java.util.UUID
+import java.util.zip.CRC32
 
 class StreamWriteMethod(
     socket: Socket,
@@ -29,11 +32,27 @@ class StreamWriteMethod(
 
     companion object {
         private const val TAG = "StreamWriteMethod"
+
+        // Pre-computing the checksum means reading the source twice. For large
+        // files the second pass costs more than the safety is worth on a local
+        // Wi-Fi link; the receiver skips verification when checksum == 0.
+        private const val CHECKSUM_PRECOMPUTE_MAX_BYTES = 64L * 1024 * 1024
     }
 
-
     private val outputStream: BufferedOutputStream =
-        socket.outputStream.buffered(ReadThread.Companion.WRITE_BUFFER_SIZE)
+        socket.outputStream.buffered(FrameProtocol.TRANSFER_BUFFER_SIZE)
+
+    @Volatile
+    private var closed = false
+
+    private val progressThrottle = ProgressThrottle()
+    private var progressUuid: String = ""
+
+    private fun checkOpen() {
+        if (closed) {
+            throw IOException("share output stream is closed")
+        }
+    }
 
     override fun writeChunkStartBytes(
         uuid: String,
@@ -43,101 +62,40 @@ class StreamWriteMethod(
         isContentChunked: Boolean,
         chunkCount: Int?
     ) {
-        var headerBytesCount = 0
-
-        val headerBytes = arrayListOf<Byte>()
-
-        val uuidBytes = uuid.toByteArray().toMutableList()//byte[40]
-        if (uuidBytes.size < 40) {
-            for (i in uuidBytes.size until 40) {
-                uuidBytes.add(0)
-            }
-        }
-        //PurpleLogger.current.d(TAG, "uuidBytes size:${uuidBytes.size}:\n${uuidBytes.joinToString { it.toString() }}")
-        headerBytesCount += uuidBytes.size
-        headerBytes.addAll(uuidBytes)//uuid
-
-        val contentTypeBytes = contentType.toByteArray().toMutableList()//byte[36]
-        if (contentTypeBytes.size < 36) {
-            for (i in contentTypeBytes.size until 36) {
-                contentTypeBytes.add(0)
-            }
-        }
-        //PurpleLogger.current.d(TAG, "contentTypeBytes size:${contentTypeBytes.size}:\n${contentTypeBytes.joinToString { it.toString() }}")
-        headerBytesCount += contentTypeBytes.size
-        headerBytes.addAll(contentTypeBytes)//contentType
-
-        val fileNameBytes =
-            fileName?.toByteArray()?.toMutableList() ?: mutableListOf<Byte>().apply {//byte[40]
-
-            }//512个byte
-        if (fileNameBytes.size < 512) {
-            for (i in fileNameBytes.size until 512) {
-                fileNameBytes.add(0)
-            }
-        }
-        //PurpleLogger.current.d(TAG, "fileNameBytes size:${fileNameBytes.size}:\n${fileNameBytes.joinToString { it.toString() }}")
-        headerBytesCount += fileNameBytes.size
-        headerBytes.addAll(fileNameBytes)//fileName
-
-        val contentLengthBytes = mutableListOf<Byte>().apply {//byte[8]
-            addAll(ByteUtil.longToByteArray(contentLength).toList())
-        }
-        if (contentLengthBytes.size < 8) {
-            for (i in contentLengthBytes.size until 8) {
-                contentLengthBytes.add(0)
-            }
-        }
-        //PurpleLogger.current.d(TAG, "contentLength:${contentLength} contentLengthBytes size:${contentLengthBytes.size}:\n${contentLengthBytes.joinToString { it.toString() }}")
-        headerBytesCount += contentLengthBytes.size
-        headerBytes.addAll(contentLengthBytes)//contentLength
-
-
-        val isContentChunkedBytes = mutableListOf<Byte>().apply {//byte[1]
-            if (isContentChunked) {
-                add(1)
-            } else {
-                add(0)
-            }
-        }
-        if (isContentChunkedBytes.isEmpty()) {
-            isContentChunkedBytes.add(0)
-        }
-        //PurpleLogger.current.d(TAG, "isContentChunkedBytes size:${isContentChunkedBytes.size}:\n${isContentChunkedBytes.joinToString { it.toString() }}")
-        headerBytesCount += isContentChunkedBytes.size
-        headerBytes.addAll(isContentChunkedBytes)//isContentChunked
-
-
-        val chunkCountBytes = mutableListOf<Byte>().apply {//byte[4]
-            if (chunkCount != null) {
-                addAll(ByteUtil.intToByteArray(chunkCount).toList())
-            }
-        }
-        if (chunkCountBytes.size < 4) {
-            for (i in chunkCountBytes.size until 4) {
-                chunkCountBytes.add(0)
-            }
-        }
-        //PurpleLogger.current.d(TAG, "chunkCountBytes size:${chunkCountBytes.size}:\n${chunkCountBytes.joinToString { it.toString() }}")
-        headerBytesCount += chunkCountBytes.size
-        headerBytes.addAll(chunkCountBytes)//chunkCount
-
-
-        headerBytes.addAll(0, contentLengthBytes)//byte[8]
-
-        val headerCountBytes = mutableListOf<Byte>().apply {//byte[4]
-            addAll(ByteUtil.intToByteArray(headerBytesCount).toList())
-        }
-
-        //PurpleLogger.current.d(TAG, "headerBytesCount:\n${headerBytesCount}")
-        //PurpleLogger.current.d(TAG, "headerCountBytes size:${headerCountBytes.size}:\n${headerCountBytes.joinToString { it.toString() }}")
-        headerBytes.addAll(0, headerCountBytes)
-
-        PurpleLogger.current.d(
-            TAG,
-            "writeChunkStartBytes[$uuid], bytes size:${headerBytes.size}"
+        checkOpen()
+        val frame = FrameProtocol.encodeStartFrame(
+            uuid = uuid,
+            contentType = contentType,
+            fileName = fileName,
+            contentLength = contentLength,
+            isContentChunked = isContentChunked,
+            chunkCount = chunkCount ?: 0
         )
-        outputStream.write(headerBytes.toByteArray())
+        outputStream.write(frame)
+    }
+
+    private fun writeChunkStartBytesV2(
+        uuid: String,
+        contentType: String,
+        fileName: String?,
+        segmentLength: Long,
+        chunkCount: Int,
+        resumeOffset: Long,
+        checksum: Int,
+        resumeKey: String?,
+    ) {
+        checkOpen()
+        val frame = FrameProtocol.encodeStartFrameV2(
+            uuid = uuid,
+            contentType = contentType,
+            fileName = fileName,
+            contentLength = segmentLength,
+            chunkCount = chunkCount,
+            resumeOffset = resumeOffset,
+            checksum = checksum,
+            resumeKey = resumeKey
+        )
+        outputStream.write(frame)
     }
 
     override fun writeChunkContentBytes(
@@ -150,195 +108,355 @@ class StreamWriteMethod(
         startIndex: Int,
         length: Int
     ) {
-        PurpleLogger.current.d(
-            TAG,
-            "writeChunkContentBytes[$uuid], length:${length}"
-        )
+        checkOpen()
         outputStream.write(contentChunkBytes, startIndex, length)
-        if (!ReadThread.Companion.SYSTEM_CONTENT_TYPES.contains(contentType)) {
+        if (!ReadThread.SYSTEM_CONTENT_TYPES.contains(contentType)) {
             val progressListener = progressListener
             if (progressListener != null) {
-                val dataProgressInfo = DataProgressInfoPool.obtainById(uuid)
-                dataProgressInfo.name = name
-                dataProgressInfo.total = totalLength
-                dataProgressInfo.current = writtenLength
-                progressListener.onProgress(dataProgressInfo)
+                if (progressUuid != uuid) {
+                    progressUuid = uuid
+                    progressThrottle.reset()
+                }
+                if (progressThrottle.shouldReport(writtenLength, totalLength)) {
+                    val dataProgressInfo = DataProgressInfoPool.obtainById(uuid)
+                    dataProgressInfo.name = name
+                    dataProgressInfo.total = totalLength
+                    dataProgressInfo.current = writtenLength
+                    progressListener.onProgress(dataProgressInfo)
+                }
             }
         }
     }
 
-    override suspend fun writeUriContent(context: Context, uri: Uri) {
+    override suspend fun writeUriContent(
+        context: Context,
+        uri: Uri,
+        uuid: String,
+        frameVersion: Int,
+        resumeOffset: Long,
+        resumeKey: String?,
+    ) {
         val androidUriFile = FileUtil.parseUriToAndroidUriFile(context, uri)
         if (androidUriFile == null) {
-            PurpleLogger.current.d(
-                TAG,
-                "writeUriContent Uri's parseFromAndroidUri return null, return"
-            )
-            return
+            throw IOException("can not resolve uri: $uri")
         }
-        PurpleLogger.current.d(
-            TAG,
-            "writeUriContent Uri's androidUriFile:$androidUriFile"
-        )
-        try {
-            val inputStream = context.contentResolver.openInputStream(uri)
-            if (inputStream == null) {
-                PurpleLogger.current.d(
-                    TAG,
-                    "writeUriContent fileInputStream is null, return"
-                )
-                return
+        val name = androidUriFile.displayName ?: uuid
+        var size = androidUriFile.size
+        var tempFile: File? = null
+        if (size <= 0) {
+            val statSize = runCatching {
+                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+            }.getOrNull() ?: -1L
+            if (statSize > 0) {
+                size = statSize
+            } else {
+                // Some providers report no size (and no asset length). Copy to a
+                // cache file so the frame can carry a real content length
+                // instead of silently sending an empty payload.
+                val copiedFile = File(context.cacheDir, "share_uri_$uuid.tmp")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    copiedFile.outputStream().use { output -> input.copyTo(output) }
+                } ?: throw IOException("openInputStream returned null for $uri")
+                tempFile = copiedFile
+                size = copiedFile.length()
             }
-            val bis = inputStream.buffered(ReadThread.READ_BUFFER_SIZE)
-            delay(50)
-            val uuid = UUID.randomUUID().toString()
-            writeFromInputStream(
-                bis,
-                uuid,
-                androidUriFile.displayName ?: uuid,
-                androidUriFile.size
-            )
-        } catch (e: Exception) {
-            e.printStackTrace()
-            PurpleLogger.current.d(
-                TAG,
-                "writeUriContent openInputStream exception, ${e.message}"
-            )
         }
+        val resolvedTempFile = tempFile
+        enqueueInputStreamWrite(
+            name = name,
+            size = size,
+            uuid = uuid,
+            cleanupFile = resolvedTempFile,
+            frameVersion = frameVersion,
+            resumeOffset = resumeOffset,
+            resumeKey = resumeKey,
+            // Reading a provider stream twice may download it twice when the
+            // provider has no local file. Only pre-compute for local files or
+            // for the cache copy made above.
+            allowChecksumPrecompute = resolvedTempFile != null ||
+                    androidUriFile.file != null,
+            openStream = {
+                if (resolvedTempFile != null) {
+                    resolvedTempFile.inputStream()
+                } else {
+                    context.contentResolver.openInputStream(uri)
+                        ?: throw IOException("openInputStream returned null for $uri")
+                }
+            }
+        )
     }
 
-    override suspend fun writeFileContent(file: File) {
+    override suspend fun writeFileContent(
+        file: File,
+        uuid: String,
+        frameVersion: Int,
+        resumeOffset: Long,
+        resumeKey: String?,
+    ) {
         if (!file.canRead()) {
-            PurpleLogger.current.d(
-                TAG,
-                "writeFileContent, write file failed! because the file ${file.name} can't be read"
-            )
-            return
+            throw IOException("file can not be read: ${file.name}")
         }
-        PurpleLogger.current.d(TAG, "writeFileContent")
-        val inputStream = file.inputStream()
-        val bis = inputStream.buffered(ReadThread.READ_BUFFER_SIZE)
-        delay(50)
-        val uuid = UUID.randomUUID().toString()
-        writeFromInputStream(bis, uuid, file.name, file.length())
+        enqueueInputStreamWrite(
+            name = file.name,
+            size = file.length(),
+            uuid = uuid,
+            cleanupFile = null,
+            frameVersion = frameVersion,
+            resumeOffset = resumeOffset,
+            resumeKey = resumeKey,
+            allowChecksumPrecompute = true,
+            openStream = { file.inputStream() }
+        )
     }
 
     override fun writeBytesContent(
+        uuid: String,
         byteArray: ByteArray,
         contentType: String,
         fileName: String?,
         contentLength: Long,
         isContentChunked: Boolean,
-        chunkCount: Int?
+        chunkCount: Int?,
     ) {
-        PurpleLogger.current.d(TAG, "writeBytesContent")
-        val writeFunction =
-            WriteFunction { tag ->
-                val uuid = UUID.randomUUID().toString()
-                //start
-                writeChunkStartBytes(
-                    uuid,
-                    contentType,
-                    fileName,
-                    contentLength,
-                    isContentChunked,
-                    chunkCount
+        checkOpen()
+        writeChunkStartBytes(
+            uuid,
+            contentType,
+            fileName,
+            contentLength,
+            isContentChunked,
+            chunkCount
+        )
+        if (byteArray.isNotEmpty()) {
+            writeChunkContentBytes(
+                uuid,
+                contentType,
+                fileName,
+                byteArray.size.toLong(),
+                byteArray.size.toLong(),
+                byteArray,
+                0,
+                byteArray.size
+            )
+        }
+        outputStream.flush()
+    }
+
+    private fun enqueueInputStreamWrite(
+        name: String,
+        size: Long,
+        uuid: String,
+        cleanupFile: File?,
+        frameVersion: Int,
+        resumeOffset: Long,
+        resumeKey: String?,
+        allowChecksumPrecompute: Boolean,
+        openStream: () -> InputStream,
+    ) {
+        if (size < 0) {
+            throw IOException("unknown content length for $name")
+        }
+        if (frameVersion < 2 && size == 0L) {
+            // Legacy readers mishandle zero-length frames and lose the frame
+            // boundary, so do not send an empty file to an old peer.
+            throw IOException("legacy peer does not support empty file: $name")
+        }
+        val effectiveOffset = if (frameVersion >= 2 && resumeOffset in 0..size) {
+            resumeOffset
+        } else {
+            0L
+        }
+        val segmentLength = size - effectiveOffset
+        // The checksum covers only the bytes in this frame (the tail when a
+        // transfer is resumed), so the receiver can verify exactly what it
+        // appended to its partial file.
+        val checksum = if (frameVersion >= 2 &&
+            segmentLength > 0 &&
+            allowChecksumPrecompute &&
+            segmentLength <= CHECKSUM_PRECOMPUTE_MAX_BYTES
+        ) {
+            computeChecksum(openStream, name, effectiveOffset, segmentLength)
+        } else {
+            0
+        }
+
+        // The stream is opened on the writer thread, so queued transfers never
+        // hold a file descriptor and a failure is reported from a single place.
+        val writeFunction = WriteFunction {
+            var inputStream: InputStream? = null
+            try {
+                checkOpen()
+                var bis: BufferedInputStream? = null
+                if (segmentLength > 0) {
+                    inputStream = openStream()
+                    bis = if (inputStream is BufferedInputStream) {
+                        inputStream
+                    } else {
+                        inputStream.buffered(FrameProtocol.TRANSFER_BUFFER_SIZE)
+                    }
+                    if (effectiveOffset > 0) {
+                        skipFully(bis, effectiveOffset, name)
+                    }
+                }
+                writeFromInputStream(
+                    bis = bis,
+                    uuid = uuid,
+                    name = name,
+                    totalSize = size,
+                    resumeOffset = effectiveOffset,
+                    segmentLength = segmentLength,
+                    frameVersion = frameVersion,
+                    resumeKey = resumeKey,
+                    checksum = checksum
                 )
-                //content
-                writeChunkContentBytes(
-                    uuid,
-                    contentType,
-                    fileName,
-                    byteArray.size.toLong(),
-                    0L,
-                    byteArray,
-                    0,
-                    byteArray.size
-                )
-                outputStream.flush()
+            } finally {
+                runCatching { inputStream?.close() }
+                cleanupFile?.let { runCatching { it.delete() } }
             }
-        writeThread.writeWithFunction(writeFunction)
+        }
+        val queued = writeThread.writeWithFunction(writeFunction)
+        if (!queued) {
+            throw IOException("share writer is closed, payload dropped: $name")
+        }
+    }
+
+    private fun computeChecksum(
+        openStream: () -> InputStream,
+        name: String,
+        offset: Long,
+        length: Long,
+    ): Int {
+        openStream().use { raw ->
+            val bis = raw.buffered(FrameProtocol.TRANSFER_BUFFER_SIZE)
+            if (offset > 0) {
+                skipFully(bis, offset, name)
+            }
+            val crc = CRC32()
+            val buffer = ByteArray(FrameProtocol.TRANSFER_BUFFER_SIZE)
+            var remaining = length
+            while (remaining > 0) {
+                val read = bis.read(
+                    buffer,
+                    0,
+                    minOf(buffer.size.toLong(), remaining).toInt()
+                )
+                if (read < 0) {
+                    throw EOFException(
+                        "stream [$name] ended while computing checksum, remaining:$remaining"
+                    )
+                }
+                crc.update(buffer, 0, read)
+                remaining -= read
+            }
+            return crc.value.toInt()
+        }
+    }
+
+    private fun skipFully(inputStream: InputStream, offset: Long, name: String) {
+        var remaining = offset
+        while (remaining > 0) {
+            val skipped = inputStream.skip(remaining)
+            if (skipped > 0) {
+                remaining -= skipped
+                continue
+            }
+            if (inputStream.read() < 0) {
+                throw EOFException("stream [$name] ended before resume offset:$offset")
+            }
+            remaining -= 1
+        }
     }
 
     private fun writeFromInputStream(
-        bis: BufferedInputStream,
+        bis: BufferedInputStream?,
         uuid: String,
         name: String,
-        size: Long = 0L
+        totalSize: Long,
+        resumeOffset: Long,
+        segmentLength: Long,
+        frameVersion: Int,
+        resumeKey: String?,
+        checksum: Int,
     ) {
-        val writeFunction =
-            WriteFunction { tag ->
-                //start
-
-                try {
-                    val bisAvailable = bis.available().toLong()
-                    PurpleLogger.current.d(
-                        TAG,
-                        "writeFromInputStream, bisAvailable:${bisAvailable}, size:$size"
-                    )
-                    if (size == 0L) {
-                        return@WriteFunction
-                    }
-
-                    val bufferSize = ReadThread.READ_BUFFER_SIZE
-                    val fileBytesBuffer = ByteArray(bufferSize)
-
-                    var chunkCount: Int = (size / bufferSize).toInt()
-                    if (size % bufferSize != 0L) {
-                        chunkCount += 1
-                    }
-                    val startTimeMills = System.currentTimeMillis()
-                    val contentType = ContentType.APPLICATION_FILE
-                    writeChunkStartBytes(
-                        uuid, contentType,
-                        name, size,
-                        true, chunkCount
-                    )
-                    var writtenBytesSize = 0L
-                    while (true) {
-                        val readCount = bis.read(fileBytesBuffer)
-                        if (readCount == -1) {
-                            PurpleLogger.current.d(
-                                TAG,
-                                "writeFromInputStream, file read count is -1 break"
-                            )
-                            break
-                        }
-                        //content
-                        writeChunkContentBytes(
-                            uuid,
-                            contentType,
-                            name,
-                            size,
-                            writtenBytesSize,
-                            fileBytesBuffer,
-                            0,
-                            readCount
-                        )
-                        writtenBytesSize += readCount
-                    }
-                    outputStream.flush()
-                    PurpleLogger.current.d(
-                        TAG,
-                        "writeFromInputStream, write to bos finish, time spend:" +
-                                "${(System.currentTimeMillis() - startTimeMills) / 1000f}s," +
-                                " bytesWriteSize:${writtenBytesSize}"
-                    )
-                } catch (e: Exception) {
-                    e.printStackTrace()
-                    PurpleLogger.current.e(
-                        TAG,
-                        "writeFromInputStream, write to bos exception ${e.message}"
-                    )
-                    dataHandleExceptionListener?.onException(TAG, e)
-                } finally {
-                    bis.close()
-                }
+        val contentType = ContentType.APPLICATION_FILE
+        val bufferSize = FrameProtocol.TRANSFER_BUFFER_SIZE
+        val fileBytesBuffer = ByteArray(bufferSize)
+        var chunkCount = (segmentLength / bufferSize).toInt()
+        if (segmentLength % bufferSize != 0L) {
+            chunkCount += 1
+        }
+        val startTimeMills = System.currentTimeMillis()
+        if (frameVersion >= 2) {
+            writeChunkStartBytesV2(
+                uuid = uuid,
+                contentType = contentType,
+                fileName = name,
+                segmentLength = segmentLength,
+                chunkCount = chunkCount,
+                resumeOffset = resumeOffset,
+                checksum = checksum,
+                resumeKey = resumeKey
+            )
+        } else {
+            writeChunkStartBytes(
+                uuid,
+                contentType,
+                name,
+                totalSize,
+                true,
+                chunkCount
+            )
+        }
+        var writtenBytesSize = 0L
+        while (writtenBytesSize < segmentLength) {
+            val input = bis ?: throw IOException("missing input stream for $name")
+            val toRead = minOf(bufferSize.toLong(), segmentLength - writtenBytesSize).toInt()
+            val readCount = input.read(fileBytesBuffer, 0, toRead)
+            if (readCount < 0) {
+                break
             }
-        writeThread.writeWithFunction(writeFunction)
+            if (readCount == 0) {
+                continue
+            }
+            writeChunkContentBytes(
+                uuid,
+                contentType,
+                name,
+                totalSize,
+                resumeOffset + writtenBytesSize + readCount,
+                fileBytesBuffer,
+                0,
+                readCount
+            )
+            writtenBytesSize += readCount
+        }
+        outputStream.flush()
+        if (writtenBytesSize != segmentLength) {
+            throw IOException(
+                "stream [$name] size mismatch, declared:$segmentLength written:$writtenBytesSize"
+            )
+        }
+        PurpleLogger.current.d(
+            TAG,
+            "writeFromInputStream, write to bos finish, time spend:" +
+                    "${(System.currentTimeMillis() - startTimeMills) / 1000f}s," +
+                    " offset:$resumeOffset, bytesWriteSize:$writtenBytesSize"
+        )
     }
 
     override fun close() {
         PurpleLogger.current.d(TAG, "close")
+        if (closed) {
+            return
+        }
+        closed = true
+        runCatching { outputStream.flush() }
+            .onFailure {
+                PurpleLogger.current.d(TAG, "close, flush exception:${it.message}")
+            }
+        runCatching { outputStream.close() }
+            .onFailure {
+                PurpleLogger.current.d(TAG, "close, close exception:${it.message}")
+            }
     }
 }

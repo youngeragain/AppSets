@@ -1,3 +1,83 @@
 spring:
   profiles:
     active: dev-remote-docker-nossl
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{requestId:-no-request}] [uid:%X{uid:-}] [%thread] %logger{36} - %msg%n"
+
+appsets:
+  auth:
+    # 生产环境必须通过环境变量覆盖，禁止使用仓库中的默认值。
+    # 至少 32 个字符；修改后所有旧 token 会立即失效。
+    jwt-secret: ${APPSETS_JWT_SECRET:dev-only-jwt-secret-change-me-0123456789abcdef}
+    token-ttl-days: ${APPSETS_TOKEN_TTL_DAYS:30}
+    token-grace-minutes: ${APPSETS_TOKEN_GRACE_MINUTES:15}
+    token-idle-days: ${APPSETS_TOKEN_IDLE_DAYS:7}
+    refresh-token-days: ${APPSETS_REFRESH_TOKEN_DAYS:30}
+    v2-access-minutes: ${APPSETS_V2_ACCESS_MINUTES:30}
+    app-token-ttl-days: ${APPSETS_APP_TOKEN_TTL_DAYS:90}
+    argon2:
+      memory-kb: ${APPSETS_ARGON2_MEMORY_KB:65536}
+      iterations: ${APPSETS_ARGON2_ITERATIONS:3}
+      parallelism: ${APPSETS_ARGON2_PARALLELISM:1}
+    password-min-length: ${APPSETS_PASSWORD_MIN_LENGTH:8}
+    hide-account-existence: ${APPSETS_HIDE_ACCOUNT_EXISTENCE:true}
+    # 过渡开关：新客户端应使用 /user/device/authorize；生产环境可关闭 login2。
+    allow-login2: ${APPSETS_ALLOW_LOGIN2:true}
+    require-signup-verification: ${APPSETS_REQUIRE_SIGNUP_VERIFICATION:false}
+  cors:
+    # 逗号分隔；生产环境请填写明确的前端域名，不要使用 *
+    allowed-origins: ${APPSETS_CORS_ORIGINS:*}
+  cipher:
+    # AES/CBC 密钥与 IV，生产环境必须通过环境变量覆盖并定期轮换。
+    aes-key-base64: ${APPSETS_AES_KEY_BASE64:zTXu5jfOEbUWLtlI53X3xrLjBfL70dVXQjYuNlwEQX0=}
+    aes-iv-base64: ${APPSETS_AES_IV_BASE64:NBBfyzxe4qiWDvZvSAEtmw==}
+  rate-limit:
+    login:
+      max-attempts: ${APPSETS_LOGIN_MAX_ATTEMPTS:10}
+      window-seconds: ${APPSETS_LOGIN_WINDOW_SECONDS:300}
+      lock-seconds: ${APPSETS_LOGIN_LOCK_SECONDS:900}
+      ip-max-attempts: ${APPSETS_LOGIN_IP_MAX_ATTEMPTS:50}
+      account-max-attempts: ${APPSETS_LOGIN_ACCOUNT_MAX_ATTEMPTS:30}
+      account-lock-seconds: ${APPSETS_LOGIN_ACCOUNT_LOCK_SECONDS:600}
+    signup:
+      max-attempts: ${APPSETS_SIGNUP_MAX_ATTEMPTS:20}
+      window-seconds: ${APPSETS_SIGNUP_WINDOW_SECONDS:3600}
+    device-auth:
+      max-attempts: ${APPSETS_DEVICE_AUTH_MAX_ATTEMPTS:10}
+      window-seconds: ${APPSETS_DEVICE_AUTH_WINDOW_SECONDS:60}
+    token-refresh:
+      max-attempts: ${APPSETS_TOKEN_REFRESH_MAX_ATTEMPTS:30}
+      window-seconds: ${APPSETS_TOKEN_REFRESH_WINDOW_SECONDS:60}
+    verification:
+      max-attempts: ${APPSETS_VERIFICATION_MAX_ATTEMPTS:10}
+      window-seconds: ${APPSETS_VERIFICATION_WINDOW_SECONDS:600}
+  qrcode:
+    ttl-seconds: ${APPSETS_QRCODE_TTL_SECONDS:90}
+  device-auth:
+    ttl-seconds: ${APPSETS_DEVICE_AUTH_TTL_SECONDS:300}
+  verification:
+    ttl-seconds: ${APPSETS_VERIFICATION_TTL_SECONDS:300}
+    expose-code: ${APPSETS_VERIFICATION_EXPOSE_CODE:false}
+    email:
+      enabled: ${APPSETS_VERIFICATION_EMAIL_ENABLED:false}
+      from: ${APPSETS_VERIFICATION_EMAIL_FROM:no-reply@appsets.local}
+      subject: ${APPSETS_VERIFICATION_EMAIL_SUBJECT:AppSets verification code}
+    sms:
+      url: ${APPSETS_VERIFICATION_SMS_URL:}
+      token: ${APPSETS_VERIFICATION_SMS_TOKEN:}
+  webauthn:
+    rp-id: ${APPSETS_WEBAUTHN_RP_ID:localhost}
+    rp-name: ${APPSETS_WEBAUTHN_RP_NAME:AppSets}
+    origins: ${APPSETS_WEBAUTHN_ORIGINS:http://localhost:8085,http://127.0.0.1:8085,http://localhost:8090,http://127.0.0.1:8090}
+    challenge-ttl-seconds: ${APPSETS_WEBAUTHN_CHALLENGE_TTL_SECONDS:300}
+  metrics:
+    enabled: ${APPSETS_METRICS_ENABLED:true}
+    flush-interval-ms: ${APPSETS_METRICS_FLUSH_INTERVAL_MS:60000}
+  server:
+    # 只有部署在可信反向代理之后才设为 true，否则 X-Forwarded-For 可被伪造。
+    trust-proxy: ${APPSETS_TRUST_PROXY:false}
+  roles:
+    # 角色白名单；新增角色必须先配置到这里，避免任意角色字符串写入数据库。
+    allowed: ${APPSETS_ALLOWED_ROLES:admin,sub_admin,developer,user,vip1,vvip1,ad,seed_member,admin1}

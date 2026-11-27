@@ -1,7 +1,8 @@
-@file:OptIn(ExperimentalHazeMaterialsApi::class, ExperimentalFoundationApi::class)
+@file:OptIn(ExperimentalFoundationApi::class)
 
 package xcj.app.appsets.ui.compose.conversation
 
+import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
@@ -10,7 +11,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,6 +33,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.content.ReceiveContentListener
 import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -41,6 +47,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
@@ -48,6 +55,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -63,12 +71,14 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -77,20 +87,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -99,24 +115,29 @@ import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import coil3.compose.rememberAsyncImagePainter
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import xcj.app.appsets.account.LocalAccountManager
 import xcj.app.appsets.im.Bio
+import xcj.app.appsets.im.GenerativeAISessions
 import xcj.app.appsets.im.IMObj
 import xcj.app.appsets.im.InputSelector
 import xcj.app.appsets.im.Session
@@ -142,10 +163,12 @@ import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.BackPressHandler
 import xcj.app.appsets.ui.compose.custom_component.HideNavBar
 import xcj.app.appsets.ui.compose.custom_component.HorizontalOverscrollBox2
+import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox2
 import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
 import xcj.app.appsets.ui.compose.custom_component.third_part.waveslider.WaveSlider
 import xcj.app.appsets.ui.compose.custom_component.third_part.waveslider.WaveSliderDefaults
 import xcj.app.appsets.usecase.SessionState
+import xcj.app.appsets.util.VideoFileUtil
 import xcj.app.appsets.util.compose_state.ComposeStateUpdater
 import xcj.app.appsets.util.compose_state.RuntimeSingleStateUpdater
 import xcj.app.compose_share.components.BackActionTopBar
@@ -158,14 +181,18 @@ import xcj.app.compose_share.modifier.rememberHazeStateIfAvailable
 import xcj.app.starter.android.ktx.asComponentActivityOrNull
 import xcj.app.starter.android.ktx.startWithHttpSchema
 import xcj.app.starter.android.util.PurpleLogger
+import xcj.app.appsets.ui.compose.main.navigateAudioPlayback
+import xcj.app.appsets.ui.compose.main.navigateToVideoPlaybackActivity
+import xcj.app.appsets.ui.compose.main.showPictureViewDialog
+import xcj.app.compose_share.components.LocalVisibilityComposeStateProvider
 import xcj.app.starter.android.util.UriProvider
+import xcj.app.starter.android.util.model.MediaStoreDataUri
 
 private const val TAG = "ConversationDetailsPage"
 
 val KeyboardShownKey = SemanticsPropertyKey<Boolean>("KeyboardShownKey")
 var SemanticsPropertyReceiver.keyboardShownProperty by KeyboardShownKey
 
-@OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
 fun ConversationDetailsPage(
     modifier: Modifier = Modifier,
@@ -241,6 +268,16 @@ fun SessionObjectNormal(
     val context = LocalContext.current
     val hapticFeedback = LocalHapticFeedback.current
     val conversationUseCase = LocalUseCaseOfConversation.current
+    // Opening (or returning to) this conversation clears its unread state and its
+    // notification.
+    LaunchedEffect(sessionState.session.id) {
+        conversationUseCase.onSessionOpened(context, sessionState.session)
+    }
+    DisposableEffect(sessionState.session.id) {
+        onDispose {
+            conversationUseCase.onSessionClosed(sessionState.session)
+        }
+    }
 
     var searchKeywords by remember {
         mutableStateOf("")
@@ -265,6 +302,7 @@ fun SessionObjectNormal(
     var inputTextFiledValue by remember { mutableStateOf(TextFieldValue()) }
 
     val receivedContents = remember { mutableStateListOf<Uri>() }
+    val pendingAttachments = remember { mutableStateListOf<PendingAttachment>() }
 
     val textFieldAdviser = remember {
         TextFieldAdviser()
@@ -316,15 +354,26 @@ fun SessionObjectNormal(
         }
     }
 
-    Box {
+    Box(modifier = Modifier.fillMaxSize()) {
         ImMessageListComponent(
             modifier = Modifier.imePadding(),
             appSetsModuleSettings = appSetsModuleSettings,
             session = currentSession,
             messages = conversationState.messages,
             scrollState = scrollState,
-            onBioClick = onBioClick,
-            onImMessageContentClick = onImMessageContentClick
+            onBioClick = { bio ->
+                val agentInfo = currentSession.imObj.bio as? GenerativeAISessions.AIModelInfo
+                if (agentInfo != null && bio.bioId == agentInfo.bioId) {
+                    // Tapping the agent avatar opens its settings.
+                    onMoreClick(currentSession.imObj)
+                } else {
+                    onBioClick(bio)
+                }
+            },
+            onImMessageContentClick = onImMessageContentClick,
+            onLoadMore = {
+                conversationUseCase.loadMoreMessagesIfNeeded(currentSession)
+            }
         )
         TopBarComponent(
             modifier = Modifier.align(Alignment.TopCenter),
@@ -345,6 +394,8 @@ fun SessionObjectNormal(
             inputTextState = inputTextFiledValue,
             textFieldAdviser = textFieldAdviser,
             receiveContentListener = receiveContentListener,
+            pendingAttachments = pendingAttachments,
+            onRemoveAttachment = { pendingAttachments.remove(it) },
             isShowJumpToLatestButton = isShowJumpToLatestButton,
             onJumpToLatestClick = {
                 coroutineScope.launch {
@@ -362,11 +413,20 @@ fun SessionObjectNormal(
                 }
             },
             onSendClick = { inputSelector ->
-                if (!inputTextFiledValue.text.isEmpty() && !inputTextFiledValue.text.isBlank()) {
+                val text = inputTextFiledValue.text
+                if (text.isNotEmpty() && text.isNotBlank()) {
                     conversationUseCase.sendMessage(
-                        context, inputSelector, inputTextFiledValue.text
+                        context, inputSelector, text
                     )
                 }
+                pendingAttachments.forEach { attachment ->
+                    conversationUseCase.sendMessage(
+                        context,
+                        attachment.inputSelector,
+                        attachment.content
+                    )
+                }
+                pendingAttachments.clear()
                 // Reset text field and close keyboard
                 inputTextFiledValue = TextFieldValue()
                 // Move scroll to bottom
@@ -393,46 +453,41 @@ fun SessionObjectNormal(
                             "onInputMoreAction, inputHandleDSL:\nmarkKey:${markKey}\ninput:$input"
                         )
                         if (input is ContentSelectionResult.RichMediaContentSelectionResult) {
-                            if (input.selectType == ContentSelectionTypes.IMAGE) {
-                                val contentUriList =
-                                    input.selectedProvider.provide()
-                                val imageUri = contentUriList.firstOrNull()
-                                if (imageUri != null) {
-                                    conversationUseCase.sendMessage(
-                                        context,
-                                        InputSelector.IMAGE,
-                                        imageUri
+                            val attachmentSelector = when (input.selectType) {
+                                ContentSelectionTypes.IMAGE -> InputSelector.IMAGE
+                                ContentSelectionTypes.VIDEO -> InputSelector.VIDEO
+                                ContentSelectionTypes.AUDIO -> InputSelector.MUSIC
+                                ContentSelectionTypes.FILE -> InputSelector.FILE
+                                else -> null
+                            }
+                            if (attachmentSelector != null) {
+                                input.selectedProvider.provide().forEach { uriProvider ->
+                                    val uri = uriProvider.provideUri()
+                                    val attachment = PendingAttachment(
+                                        inputSelector = attachmentSelector,
+                                        content = uriProvider,
+                                        contentUri = uri,
+                                        previewModel = if (attachmentSelector == InputSelector.IMAGE) {
+                                            uri
+                                        } else {
+                                            null
+                                        }
                                     )
-                                }
-                            } else if (input.selectType == ContentSelectionTypes.VIDEO) {
-                                val videoUri =
-                                    input.selectedProvider.provide().firstOrNull()
-                                if (videoUri != null) {
-                                    conversationUseCase.sendMessage(
-                                        context,
-                                        InputSelector.VIDEO,
-                                        videoUri
-                                    )
-                                }
-                            } else if (input.selectType == ContentSelectionTypes.AUDIO) {
-                                val audioUri =
-                                    input.selectedProvider.provide().firstOrNull()
-                                if (audioUri != null) {
-                                    conversationUseCase.sendMessage(
-                                        context,
-                                        InputSelector.MUSIC,
-                                        audioUri
-                                    )
-                                }
-                            } else if (input.selectType == ContentSelectionTypes.FILE) {
-                                val fileUri =
-                                    input.selectedProvider.provide().firstOrNull()
-                                if (fileUri != null) {
-                                    conversationUseCase.sendMessage(
-                                        context,
-                                        InputSelector.FILE,
-                                        fileUri
-                                    )
+                                    pendingAttachments.add(attachment)
+                                    if (attachmentSelector == InputSelector.VIDEO) {
+                                        coroutineScope.launch {
+                                            val firstFrameUri = VideoFileUtil
+                                                .getVideoFirstFrameAsUriProvider(context, uri)
+                                                ?.provideUri()
+                                            if (firstFrameUri != null) {
+                                                val index = pendingAttachments.indexOf(attachment)
+                                                if (index >= 0) {
+                                                    pendingAttachments[index] =
+                                                        attachment.copy(previewModel = firstFrameUri)
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         } else if (input is ContentSelectionResult.LocationContentSelectionResult) {
@@ -511,7 +566,10 @@ private fun TopBarComponent(
     val hazeStateMap = LocalHazedStateMap.current
     val hazeState = hazeStateMap[HAZE_KEY_OF_PAGE]
 
-    val overrideQuickAccessSessions by remember(quickAccessSessions) {
+    // Edited agent profiles are plain fields; keying on the revision refreshes the
+    // current session chip (name/avatar) after the settings sheet is saved.
+    val agentSettingsRevision = LocalUseCaseOfConversation.current.agentSettingsRevision.value
+    val overrideQuickAccessSessions by remember(quickAccessSessions, agentSettingsRevision) {
         val sessions = buildList {
             add(currentSession)
             addAll(quickAccessSessions)
@@ -540,7 +598,7 @@ private fun TopBarComponent(
                     modifier = Modifier
                         .clip(CircleShape)
                         .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                        .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
+                        .hazeEffectIfAvailable(hazeState, CircleShape)
                         .clickable {
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             if (session == currentSession) {
@@ -569,6 +627,7 @@ private fun TopBarComponent(
                     Spacer(modifier = Modifier.width(2.dp))
                 }
             }
+
         }
 
         BackActionTopBar(
@@ -601,8 +660,69 @@ private fun ImMessageListComponent(
     scrollState: LazyListState,
     onBioClick: (Bio) -> Unit,
     onImMessageContentClick: (IMMessage<*>) -> Unit,
+    onLoadMore: suspend () -> Unit,
 ) {
     val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_PAGE]
+    val conversationState = session.conversationState
+    val newestMessage = messages.firstOrNull()
+    val enteringMessageIds = remember { mutableStateMapOf<String, Boolean>() }
+    val seenMessageIds = remember { mutableSetOf<String>() }
+    var messageIdsInitialized by remember { mutableStateOf(false) }
+    var lastSessionId by remember { mutableStateOf<String?>(null) }
+    var entranceActive by remember(session.id) { mutableStateOf(false) }
+    LaunchedEffect(messages.size, newestMessage?.id, session.id) {
+        if (lastSessionId != session.id) {
+            lastSessionId = session.id
+            messageIdsInitialized = false
+            seenMessageIds.clear()
+            enteringMessageIds.clear()
+        }
+        if (messages.isEmpty()) {
+            return@LaunchedEffect
+        }
+        if (!messageIdsInitialized) {
+            messageIdsInitialized = true
+            seenMessageIds.addAll(messages.map { it.id })
+            return@LaunchedEffect
+        }
+        val currentIds = messages.mapTo(HashSet()) { it.id }
+        val newest = messages.firstOrNull()
+        if (newest != null && !seenMessageIds.contains(newest.id)) {
+            seenMessageIds.add(newest.id)
+            if (LocalAccountManager.isLoggedUser(newest.fromInfo.uid)) {
+                if (!entranceActive) {
+                    enteringMessageIds[newest.id] = true
+                }
+                if (scrollState.firstVisibleItemIndex > 0) {
+                    scrollState.animateScrollToItem(0)
+                }
+            }
+        }
+        seenMessageIds.retainAll(currentIds)
+    }
+    LaunchedEffect(session.id, scrollState) {
+        if (conversationState.loadedPage == 0) {
+            onLoadMore()
+        }
+        snapshotFlow {
+            val layoutInfo = scrollState.layoutInfo
+            val lastVisibleIndex = layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: -1
+            lastVisibleIndex to messages.size
+        }.distinctUntilChanged()
+            .collect { (lastVisibleIndex, messageCount) ->
+                if (messageCount > 0 && lastVisibleIndex >= messageCount - 5) {
+                    onLoadMore()
+                }
+            }
+    }
+    LaunchedEffect(session.id, messages.isNotEmpty()) {
+        if (messages.isEmpty()) {
+            return@LaunchedEffect
+        }
+        entranceActive = true
+        delay(1000L)
+        entranceActive = false
+    }
     VerticalOverscrollBox(modifier = modifier) {
         LazyColumn(
             modifier = Modifier
@@ -619,17 +739,145 @@ private fun ImMessageListComponent(
             )
         ) {
             itemsIndexed(
-                items = messages, key = { index, imMessage -> imMessage.id }) { _, imMessage ->
-                ImMessageItemWrapperComponent(
-                    modifier = Modifier.animateItem(),
-                    appSetsModuleSettings = appSetsModuleSettings,
-                    session = session,
-                    imMessage = imMessage,
-                    onBioClick = onBioClick,
-                    onImMessageContentClick = onImMessageContentClick
+                items = messages, key = { index, imMessage -> imMessage.id }) { index, imMessage ->
+                val itemModifier = Modifier.animateItem()
+                val entranceFromEnd = when (appSetsModuleSettings.imBubbleAlignment) {
+                    AppSetsModuleSettings.IM_BUBBLE_ALIGNMENT_ALL_START -> false
+                    AppSetsModuleSettings.IM_BUBBLE_ALIGNMENT_ALL_END -> true
+                    else -> LocalAccountManager.isLoggedUser(imMessage.fromInfo.uid)
+                }
+                AnimatedMessageItem(
+                    modifier = itemModifier,
+                    isEntering = enteringMessageIds[imMessage.id] == true,
+                    animateEntrance = entranceActive,
+                    entranceFromEnd = entranceFromEnd,
+                    entranceDelayMs = index.coerceAtMost(10) * 32L,
+                    onAnimationFinished = {
+                        enteringMessageIds.remove(imMessage.id)
+                    }
+                ) {
+                    ImMessageItemWrapperComponent(
+                        modifier = Modifier,
+                        appSetsModuleSettings = appSetsModuleSettings,
+                        session = session,
+                        imMessage = imMessage,
+                        onBioClick = onBioClick,
+                        onImMessageContentClick = onImMessageContentClick
+                    )
+                }
+            }
+            if (conversationState.isLoadingMoreMessages) {
+                item(key = "loading_older_messages") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnimatedMessageItem(
+    modifier: Modifier = Modifier,
+    isEntering: Boolean,
+    animateEntrance: Boolean = false,
+    entranceFromEnd: Boolean = false,
+    entranceDelayMs: Long = 0L,
+    onAnimationFinished: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (!isEntering && !animateEntrance) {
+        Box(modifier = modifier.fillMaxWidth()) {
+            content()
+        }
+        return
+    }
+
+    if (!isEntering) {
+        val density = LocalDensity.current
+        val entranceOffsetPx = with(density) { 20.dp.toPx() }
+        val offsetX = remember {
+            Animatable(if (entranceFromEnd) entranceOffsetPx else -entranceOffsetPx)
+        }
+        val alpha = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            delay(entranceDelayMs)
+            launch {
+                offsetX.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(
+                        durationMillis = 420,
+                        easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
+                    )
+                )
+            }
+            launch {
+                alpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = 320,
+                        easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+                    )
                 )
             }
         }
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationX = offsetX.value
+                    this.alpha = alpha.value
+                }
+        ) {
+            content()
+        }
+        return
+    }
+
+    var started by remember { mutableStateOf(false) }
+    val alpha by animateFloatAsState(
+        targetValue = if (started) 1f else 0f,
+        animationSpec = tween(220),
+        label = "sent_message_alpha"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (started) 1f else 0.96f,
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        label = "sent_message_scale"
+    )
+    val density = LocalDensity.current
+    val translationY by animateFloatAsState(
+        targetValue = if (started) 0f else with(density) { 10.dp.toPx() },
+        animationSpec = tween(240, easing = FastOutSlowInEasing),
+        label = "sent_message_translation"
+    )
+
+    LaunchedEffect(Unit) {
+        started = true
+        delay(320)
+        onAnimationFinished()
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                this.alpha = alpha
+                scaleX = scale
+                scaleY = scale
+                this.translationY = translationY
+            }
+    ) {
+        content()
     }
 }
 
@@ -716,59 +964,74 @@ private fun ImMessageItemCenterComponent(
         } else {
             Spacer(modifier = Modifier.height(12.dp))
         }
-        when (imMessage) {
-            is TextMessage -> {
-                SelectionContainer {
-                    ImMessageItemTextComponent(
-                        appSetsModuleSettings, imMessage, onImMessageContentClick
-                    )
+        val contentColor = imMessageBubbleContentColor(appSetsModuleSettings, imMessage)
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
+            when (imMessage) {
+                is TextMessage -> {
+                    SelectionContainer {
+                        ImMessageItemTextComponent(
+                            appSetsModuleSettings,
+                            imMessage,
+                            onImMessageContentClick,
+                            horizontalAlignment
+                        )
+                    }
                 }
-            }
 
-            is ImageMessage -> {
-                ImMessageItemImageComponent(imMessage, onImMessageContentClick)
-            }
-
-            is VoiceMessage -> {
-                ImMessageItemVoiceComponent(imMessage, onImMessageContentClick)
-            }
-
-            is MusicMessage -> {
-                SelectionContainer {
-                    ImMessageItemMusicComponent(imMessage, onImMessageContentClick)
+                is ImageMessage -> {
+                    ImMessageItemImageComponent(imMessage, onImMessageContentClick)
                 }
-            }
 
-            is VideoMessage -> {
-                ImMessageItemVideoComponent(imMessage, onImMessageContentClick)
-            }
-
-            is FileMessage -> {
-                SelectionContainer {
-                    ImMessageItemFileComponent(imMessage, onImMessageContentClick)
+                is VoiceMessage -> {
+                    ImMessageItemVoiceComponent(imMessage, onImMessageContentClick)
                 }
-            }
 
-            is HTMLMessage -> {
-                SelectionContainer {
-                    ImMessageItemHTMLComponent(imMessage, onImMessageContentClick)
+                is MusicMessage -> {
+                    SelectionContainer {
+                        ImMessageItemMusicComponent(imMessage, onImMessageContentClick)
+                    }
                 }
-            }
 
-            is AdMessage -> {
-                ImMessageItemADComponent(imMessage, onImMessageContentClick)
-            }
+                is VideoMessage -> {
+                    ImMessageItemVideoComponent(imMessage, onImMessageContentClick)
+                }
 
-            is LocationMessage -> {
-                SelectionContainer {
-                    ImMessageItemLocationComponent(imMessage, onImMessageContentClick)
+                is FileMessage -> {
+                    SelectionContainer {
+                        ImMessageItemFileComponent(imMessage, onImMessageContentClick)
+                    }
+                }
+
+                is HTMLMessage -> {
+                    SelectionContainer {
+                        ImMessageItemHTMLComponent(imMessage, onImMessageContentClick)
+                    }
+                }
+
+                is AdMessage -> {
+                    ImMessageItemADComponent(imMessage, onImMessageContentClick)
+                }
+
+                is LocationMessage -> {
+                    SelectionContainer {
+                        ImMessageItemLocationComponent(imMessage, onImMessageContentClick)
+                    }
                 }
             }
         }
 
         Row {
             if (messageSendInfo?.failureReason != null) {
-                Text(text = stringResource(xcj.app.appsets.R.string.failure), fontSize = 10.sp)
+                val conversationUseCase = LocalUseCaseOfConversation.current
+                Text(
+                    text = stringResource(xcj.app.appsets.R.string.failure),
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable { conversationUseCase.retryMessage(imMessage) }
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                )
             }
         }
     }
@@ -1151,12 +1414,22 @@ private fun ImMessageItemTextComponent(
     appSetsModuleSettings: AppSetsModuleSettings,
     imMessage: TextMessage,
     onImMessageContentClick: (IMMessage<*>) -> Unit,
+    contentAlignment: Alignment.Horizontal,
 ) {
-    Text(
+    Box(
         modifier = Modifier.imMessageBackgroundTextModifier(
             appSetsModuleSettings = appSetsModuleSettings, imMessage = imMessage
-        ), text = imMessage.metadata.data
-    )
+        ),
+        contentAlignment = if (contentAlignment == Alignment.End) {
+            Alignment.CenterEnd
+        } else {
+            Alignment.CenterStart
+        }
+    ) {
+        Text(
+            text = imMessage.metadata.data
+        )
+    }
 }
 
 @Composable
@@ -1205,6 +1478,8 @@ private fun UserInputComponent(
     inputTextState: TextFieldValue,
     textFieldAdviser: TextFieldAdviser,
     receiveContentListener: ReceiveContentListener,
+    pendingAttachments: List<PendingAttachment>,
+    onRemoveAttachment: (PendingAttachment) -> Unit,
     isShowJumpToLatestButton: Boolean,
     onJumpToLatestClick: () -> Unit,
     onTextChanged: (TextFieldValue) -> Unit,
@@ -1215,10 +1490,15 @@ private fun UserInputComponent(
     onRemoveAdviseClick: (TextFieldAdviser.Advise) -> Unit,
 ) {
     val configuration = LocalConfiguration.current
+    val context = LocalContext.current
+    val visibilityComposeStateProvider = LocalVisibilityComposeStateProvider.current
+    val nowSpaceContentUseCase = LocalUseCaseOfNowSpaceContent.current
+    val mediaRemoteExoUseCase = LocalUseCaseOfMediaRemoteExo.current
     val hapticFeedback = LocalHapticFeedback.current
     var expandUserInput by remember { mutableStateOf(false) }
     var currentInputSelector by rememberSaveable { mutableIntStateOf(InputSelector.NONE) }
     var textFieldFocusState by remember { mutableStateOf(false) }
+    var previewAttachment by remember { mutableStateOf<PendingAttachment?>(null) }
     if (currentInputSelector != InputSelector.NONE) {
         val dismissKeyboard: (OnBackPressedCallback?) -> Unit = {
             currentInputSelector = InputSelector.NONE
@@ -1247,10 +1527,56 @@ private fun UserInputComponent(
             )
         }
 
+        AnimatedVisibility(
+            visible = pendingAttachments.isNotEmpty(),
+            enter = fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 2 },
+            exit = fadeOut(tween(150)) + slideOutVertically(tween(150)) { it / 2 }
+        ) {
+            PendingAttachmentsSpace(
+                attachments = pendingAttachments,
+                onRemoveAttachment = onRemoveAttachment,
+                onPreviewAttachment = { attachment ->
+                    when (attachment.inputSelector) {
+                        InputSelector.IMAGE -> {
+                            showPictureViewDialog(
+                                context = context,
+                                visibilityComposeStateProvider = visibilityComposeStateProvider,
+                                data = attachment.contentUri,
+                                dataList = pendingAttachments
+                                    .filter { it.inputSelector == InputSelector.IMAGE }
+                                    .map { it.contentUri }
+                            )
+                        }
+
+                        InputSelector.VIDEO -> {
+                            navigateToVideoPlaybackActivity(context, attachment.content)
+                        }
+
+                        InputSelector.MUSIC -> {
+                            val uriProvider = attachment.content as? UriProvider
+                            if (uriProvider != null) {
+                                navigateAudioPlayback(
+                                    context = context,
+                                    uriProvider = uriProvider,
+                                    nowSpaceContentUseCase = nowSpaceContentUseCase,
+                                    mediaRemoteExoUseCase = mediaRemoteExoUseCase
+                                )
+                            }
+                        }
+
+                        else -> {
+                            previewAttachment = attachment
+                        }
+                    }
+                }
+            )
+        }
+
         UserInputActionsSpace(
             textFieldValue = inputTextState,
             expandUserInput = expandUserInput,
             // Only show the keyboard if there's no input selector and text field has focus
+            hasAttachments = pendingAttachments.isNotEmpty(),
             isShowJumpToLatestButton = isShowJumpToLatestButton,
             onExpandUserInputClick = {
                 hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1299,6 +1625,12 @@ private fun UserInputComponent(
                 resetScroll()
             })
     }
+
+    previewAttachment?.let { attachment ->
+        AttachmentPreviewDialog(attachment) {
+            previewAttachment = null
+        }
+    }
 }
 
 @Composable
@@ -1329,7 +1661,7 @@ fun InputSuggestionsSpace(
                     modifier = Modifier
                         .clip(CircleShape)
                         .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                        .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
+                        .hazeEffectIfAvailable(hazeState, CircleShape)
                         .clickable {
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val overrideInputSelect = advise.inputSelector
@@ -1411,16 +1743,354 @@ fun InputSuggestionsSpace(
 }
 
 @Composable
+private fun PendingAttachmentsSpace(
+    attachments: List<PendingAttachment>,
+    onRemoveAttachment: (PendingAttachment) -> Unit,
+    onPreviewAttachment: (PendingAttachment) -> Unit,
+) {
+    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_PAGE]
+    val itemShape = CircleShape
+    VerticalOverscrollBox2(modifier = Modifier.fillMaxWidth()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 220.dp)
+                .padding(vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            itemsIndexed(
+                items = attachments,
+                key = { _, attachment -> attachment.contentUri }
+            ) { _, attachment ->
+                Row(
+                    modifier = Modifier
+                        .widthIn(max = 320.dp)
+                        .fillMaxWidth(0.72f)
+                        .clip(itemShape)
+                        .background(
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
+                            itemShape
+                        )
+                        .border(1.dp, MaterialTheme.colorScheme.outline, itemShape)
+                        .hazeEffectIfAvailable(hazeState, itemShape)
+                        .clickable { onPreviewAttachment(attachment) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .animateItem(
+                            fadeInSpec = tween(180),
+                            placementSpec = tween(220),
+                            fadeOutSpec = tween(240)
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    when (attachment.inputSelector) {
+                        InputSelector.IMAGE -> {
+                            AnyImage(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(MaterialTheme.shapes.medium),
+                                model = attachment.previewModel
+                                    ?: attachment.contentUri.toString()
+                            )
+                        }
+
+                        InputSelector.VIDEO -> {
+                            val videoPreview = attachment.previewModel
+                            if (videoPreview != null) {
+                                AnyImage(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(MaterialTheme.shapes.medium),
+                                    model = videoPreview
+                                )
+                            } else {
+                                AttachmentTypeThumbnail(
+                                    iconRes = xcj.app.compose_share.R.drawable.ic_slow_motion_video_24
+                                )
+                            }
+                        }
+
+                        InputSelector.MUSIC -> {
+                            AttachmentTypeThumbnail(
+                                iconRes = xcj.app.compose_share.R.drawable.ic_audiotrack_24
+                            )
+                        }
+
+                        else -> {
+                            AttachmentTypeThumbnail(
+                                iconRes = xcj.app.compose_share.R.drawable.ic_insert_drive_file_24
+                            )
+                        }
+                    }
+                    val mediaStoreData =
+                        attachment.content as? MediaStoreDataUri
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = mediaStoreData?.displayName
+                                ?: stringResource(
+                                    attachmentLabelRes(attachment.inputSelector)
+                                ),
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val mediaSize = mediaStoreData?.sizeReadable
+                        if (!mediaSize.isNullOrEmpty()) {
+                            Text(
+                                text = mediaSize,
+                                fontSize = 10.sp,
+                                maxLines = 1,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Icon(
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clickable { onRemoveAttachment(attachment) },
+                        painter = painterResource(xcj.app.compose_share.R.drawable.ic_round_close_24),
+                        contentDescription = stringResource(xcj.app.appsets.R.string.remove)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttachmentTypeThumbnail(
+    iconRes: Int,
+) {
+    Box(
+        modifier = Modifier
+            .size(38.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            modifier = Modifier.size(20.dp),
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun AttachmentPreviewDialog(
+    attachment: PendingAttachment,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            val context = LocalContext.current
+            val isTextFile = attachment.isTextFile()
+            var textContent by remember(attachment.contentUri) {
+                mutableStateOf<String?>(null)
+            }
+            var textLoading by remember(attachment.contentUri) {
+                mutableStateOf(isTextFile)
+            }
+            LaunchedEffect(attachment.contentUri, isTextFile) {
+                if (!isTextFile) {
+                    return@LaunchedEffect
+                }
+                textLoading = true
+                textContent = withContext(Dispatchers.IO) {
+                    runCatching {
+                        attachment.contentUri.readTextLimited(context)
+                    }.getOrNull()
+                }
+                textLoading = false
+            }
+            val previewModel = attachment.previewModel
+                ?: attachment.contentUri.toString()
+            if (isTextFile) {
+                if (textLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.align(Alignment.Center),
+                        color = Color.White
+                    )
+                } else {
+                    Text(
+                        text = textContent
+                            ?: stringResource(xcj.app.appsets.R.string.there_is_nothing_here),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(start = 24.dp, top = 72.dp, end = 24.dp, bottom = 24.dp)
+                            .verticalScroll(rememberScrollState()),
+                        color = Color.White,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp
+                    )
+                }
+            } else {
+                when (attachment.inputSelector) {
+                    InputSelector.IMAGE,
+                    InputSelector.VIDEO,
+                        -> {
+                        AnyImage(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            model = previewModel,
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+
+                    InputSelector.MUSIC -> {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(80.dp),
+                                painter = painterResource(
+                                    xcj.app.compose_share.R.drawable.ic_audiotrack_24
+                                ),
+                                contentDescription = null,
+                                tint = Color.White
+                            )
+                            Text(
+                                text = stringResource(attachmentLabelRes(attachment.inputSelector)),
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    else -> {
+                        Column(
+                            modifier = Modifier.align(Alignment.Center),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(80.dp),
+                                painter = painterResource(
+                                    xcj.app.compose_share.R.drawable.ic_insert_drive_file_24
+                                ),
+                                contentDescription = null,
+                                tint = Color.White
+                            )
+                            Text(
+                                text = stringResource(attachmentLabelRes(attachment.inputSelector)),
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+
+                if (attachment.inputSelector == InputSelector.VIDEO) {
+                    Icon(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .size(56.dp),
+                        painter = painterResource(
+                            xcj.app.compose_share.R.drawable.ic_play_circle_filled_24
+                        ),
+                        contentDescription = null,
+                        tint = Color.White
+                    )
+                }
+            }
+
+            Icon(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(onClick = onDismiss)
+                    .padding(6.dp),
+                painter = painterResource(xcj.app.compose_share.R.drawable.ic_round_close_24),
+                contentDescription = stringResource(xcj.app.appsets.R.string.remove),
+                tint = Color.White
+            )
+        }
+    }
+}
+
+private fun PendingAttachment.isTextFile(): Boolean {
+    val media = content as? MediaStoreDataUri
+    val mimeType = media?.mimeType.orEmpty()
+    if (mimeType.startsWith("text/")) {
+        return true
+    }
+    if (mimeType in setOf(
+            "application/json",
+            "application/xml",
+            "application/javascript",
+            "application/x-yaml"
+        )
+    ) {
+        return true
+    }
+    val name = media?.displayName ?: contentUri.lastPathSegment ?: return false
+    val extension = name.substringAfterLast('.', "").lowercase()
+    return extension in setOf(
+        "txt", "md", "log", "json", "xml", "csv", "yml", "yaml",
+        "ini", "conf", "properties", "kt", "kts", "java", "js", "ts",
+        "html", "htm", "css", "sh", "py", "c", "cpp", "h", "gradle"
+    )
+}
+
+private fun Uri.readTextLimited(
+    context: Context,
+    limit: Int = 512 * 1024,
+): String {
+    val reader = context.contentResolver
+        .openInputStream(this)
+        ?.bufferedReader()
+        ?: return ""
+    return reader.use { bufferedReader ->
+        val builder = StringBuilder()
+        val buffer = CharArray(4096)
+        var total = 0
+        while (total < limit) {
+            val read = bufferedReader.read(buffer)
+            if (read <= 0) {
+                break
+            }
+            builder.append(buffer, 0, read)
+            total += read
+        }
+        builder.toString()
+    }
+}
+
+private fun attachmentLabelRes(inputSelector: Int): Int {
+    return when (inputSelector) {
+        InputSelector.IMAGE -> xcj.app.appsets.R.string.picture
+        InputSelector.VIDEO -> xcj.app.appsets.R.string.video
+        InputSelector.MUSIC -> xcj.app.appsets.R.string.audio
+        else -> xcj.app.appsets.R.string.file
+    }
+}
+
+@Composable
 fun UserInputActionsSpace(
     modifier: Modifier = Modifier,
     textFieldValue: TextFieldValue,
     expandUserInput: Boolean,
+    hasAttachments: Boolean,
     isShowJumpToLatestButton: Boolean,
     onExpandUserInputClick: () -> Unit,
     onInputMoreAction: (String) -> Unit,
     onSendClick: () -> Unit,
     onSearchIconClick: (String) -> Unit,
-    onJumpToLatestClick: () -> Unit
+    onJumpToLatestClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_PAGE]
@@ -1449,7 +2119,7 @@ fun UserInputActionsSpace(
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
+                        .hazeEffectIfAvailable(hazeState, CircleShape)
                         .clickable(onClick = {
                             onInputMoreAction("IM_CONTENT_SELECT_REQUEST")
                         })
@@ -1466,7 +2136,7 @@ fun UserInputActionsSpace(
                 Row(
                     modifier = Modifier
                         .clip(CircleShape)
-                        .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
+                        .hazeEffectIfAvailable(hazeState, CircleShape)
                         .clickable(onClick = {
                             hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             isShowAudioRecorder = true
@@ -1498,7 +2168,7 @@ fun UserInputActionsSpace(
                         modifier = Modifier
                             .clip(CircleShape)
                             .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                            .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
+                            .hazeEffectIfAvailable(hazeState, CircleShape)
                             .clickable(onClick = onJumpToLatestClick)
                             .padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1524,7 +2194,7 @@ fun UserInputActionsSpace(
 
             androidx.compose.animation.AnimatedVisibility(
                 modifier = Modifier.align(Alignment.CenterEnd),
-                visible = textFieldValue.text.isNotEmpty(),
+                visible = textFieldValue.text.isNotEmpty() || hasAttachments,
                 enter = fadeIn(),
                 exit = fadeOut(),
             ) {
@@ -1550,7 +2220,7 @@ fun UserInputActionsSpace(
                         Row(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
+                                .hazeEffectIfAvailable(hazeState, CircleShape)
                                 .clickable(onClick = onExpandUserInputClick)
                                 .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                                 .padding(12.dp),
@@ -1566,7 +2236,7 @@ fun UserInputActionsSpace(
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
+                            .hazeEffectIfAvailable(hazeState, CircleShape)
                             .clickable(onClick = {
                                 onSearchIconClick(textFieldValue.text)
                             })
@@ -1584,7 +2254,7 @@ fun UserInputActionsSpace(
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
+                            .hazeEffectIfAvailable(hazeState, CircleShape)
                             .clickable(onClick = onSendClick)
                             .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                             .padding(12.dp),
@@ -1642,82 +2312,99 @@ fun AudioRecordSpace(
             stopCallback(shouldSend)
         }
     }
+    val recordTextStyle = remember {
+        TextStyle(
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = FontWeight.Medium,
+            platformStyle = PlatformTextStyle(includeFontPadding = false)
+        )
+    }
+
     Row(
-        modifier = modifier.animateContentSize(), verticalAlignment = Alignment.CenterVertically
+        modifier = modifier.animateContentSize(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(4.dp)
-        ) {
-            AnimatedContent(
-                targetState = recorderState.seconds, transitionSpec = {
-                    fadeIn(tween()) + slideInVertically(
-                        tween(), initialOffsetY = { it }) togetherWith fadeOut(
-                        tween()
-                    ) + slideOutVertically(tween(), targetOffsetY = { -it })
-                }) { targetSeconds ->
-                Text(
-                    text = "$targetSeconds", fontSize = 10.sp, fontWeight = FontWeight.Bold
-                )
-            }
+        AnimatedContent(
+            targetState = recorderState.seconds,
+            transitionSpec = {
+                fadeIn(tween()) + slideInVertically(
+                    tween(), initialOffsetY = { it }) togetherWith fadeOut(
+                    tween()
+                ) + slideOutVertically(tween(), targetOffsetY = { -it })
+            },
+            contentAlignment = Alignment.Center
+        ) { targetSeconds ->
             Text(
-                text = "s", fontSize = 10.sp
+                text = "${targetSeconds}s",
+                style = recordTextStyle,
+                maxLines = 1,
+                softWrap = false
             )
         }
         if (recorderState.isStarted) {
             Row(
                 modifier = Modifier.animateContentSize(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text(
-                    modifier = Modifier
-                        .clickable(
-                            onClick = {
-                                val shouldSend = false
-                                stopCallback(shouldSend)
-                            })
-                        .padding(4.dp),
+                AudioRecordActionText(
                     text = stringResource(xcj.app.appsets.R.string.stop),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
+                    textStyle = recordTextStyle,
+                    onClick = {
+                        val shouldSend = false
+                        stopCallback(shouldSend)
+                    }
                 )
                 val textRes = if (recorderState.isPaused) {
                     xcj.app.appsets.R.string.resume
                 } else {
                     xcj.app.appsets.R.string.pause
                 }
-                Text(
-                    modifier = Modifier
-                        .clickable(
-                            onClick = {
-                                if (recorderState.isPaused) {
-                                    mediaAudioRecorderUseCase.resumeRecord("UI click")
-                                } else {
-                                    mediaAudioRecorderUseCase.pauseRecord("UI click")
-                                }
-                            })
-                        .padding(4.dp),
+                AudioRecordActionText(
                     text = stringResource(textRes),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold
+                    textStyle = recordTextStyle,
+                    onClick = {
+                        if (recorderState.isPaused) {
+                            mediaAudioRecorderUseCase.resumeRecord("UI click")
+                        } else {
+                            mediaAudioRecorderUseCase.pauseRecord("UI click")
+                        }
+                    }
                 )
 
                 if (recorderState.isPaused) {
-                    Text(
-                        modifier = Modifier
-                            .clickable(
-                                onClick = {
-                                    val shouldSend = true
-                                    stopCallback(shouldSend)
-                                })
-                            .padding(4.dp),
+                    AudioRecordActionText(
                         text = stringResource(xcj.app.appsets.R.string.send),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
+                        textStyle = recordTextStyle,
+                        onClick = {
+                            val shouldSend = true
+                            stopCallback(shouldSend)
+                        }
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun AudioRecordActionText(
+    text: String,
+    textStyle: TextStyle,
+    onClick: () -> Unit,
+) {
+    Text(
+        modifier = Modifier
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        text = text,
+        style = textStyle,
+        maxLines = 1,
+        softWrap = false
+    )
 }
 
 @Composable
@@ -1758,29 +2445,34 @@ private fun UserInputTextSpace(
                 keyboardShownProperty = keyboardShown
                 //spk.setValue(keyboardShown)
             }) {
+        val inputShape = if (expandUserInput) {
+            MaterialTheme.shapes.extraLarge
+        } else {
+            CircleShape
+        }
         val boxModifier = if (expandUserInput) {
             Modifier
                 .height(userInputHeightState)
                 .border(
                     2.dp,
                     MaterialTheme.colorScheme.primaryContainer,
-                    MaterialTheme.shapes.extraLarge
+                    inputShape
                 )
-                .clip(MaterialTheme.shapes.extraLarge)
+                .clip(inputShape)
         } else {
             Modifier
                 .height(userInputHeightState)
                 .border(
                     1.dp,
                     MaterialTheme.colorScheme.outline,
-                    CircleShape
+                    inputShape
                 )
-                .clip(CircleShape)
+                .clip(inputShape)
 
         }
         Box(
             modifier = boxModifier
-                .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
+                .hazeEffectIfAvailable(hazeState, inputShape)
         ) {
 
             BasicTextField(
@@ -1842,6 +2534,30 @@ private fun getUserInputHeight(activity: ComponentActivity?, expand: Boolean): D
         return 320.dp
     } else {
         return 640.dp
+    }
+}
+
+@Composable
+private fun imMessageBubbleContentColor(
+    appSetsModuleSettings: AppSetsModuleSettings,
+    imMessage: IMMessage<*>,
+): Color {
+    return when (appSetsModuleSettings.imBubbleAlignment) {
+        AppSetsModuleSettings.IM_BUBBLE_ALIGNMENT_ALL_START -> {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        }
+
+        AppSetsModuleSettings.IM_BUBBLE_ALIGNMENT_ALL_END -> {
+            MaterialTheme.colorScheme.onTertiaryContainer
+        }
+
+        else -> {
+            if (LocalAccountManager.isLoggedUser(imMessage.fromInfo.uid)) {
+                MaterialTheme.colorScheme.onTertiaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            }
+        }
     }
 }
 
@@ -2031,6 +2747,13 @@ private fun Modifier.imMessageBackgroundMusicModifier(imMessage: IMMessage<*>): 
             .padding(2.dp)
     }
 }
+
+private data class PendingAttachment(
+    val inputSelector: Int,
+    val content: Any,
+    val contentUri: Uri,
+    val previewModel: Any? = null,
+)
 
 class TextFieldAdviser {
 

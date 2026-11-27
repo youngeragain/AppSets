@@ -13,7 +13,7 @@
         VALUE(
         #{beenGivenUid},
         #{role},
-        <if test="hostUid!=null">added_by_uid,</if>
+        <if test="hostUid!=null">#{hostUid},</if>
         <if test="reason!=null">#{reason},</if>
         current_timestamp()
         )
@@ -77,5 +77,31 @@
         WHERE
         uid=#{uid};
     </select>
+
+    <select id="countUsersWithRole" resultType="java.lang.Integer">
+        SELECT COUNT(DISTINCT uid)
+        FROM role_2022
+        WHERE role_type = #{role}
+    </select>
+
+    <select id="isUserExist" resultType="java.lang.Boolean">
+        SELECT COUNT(1) FROM user_2022 WHERE uid = #{uid}
+    </select>
+
+    <insert id="addRoles">
+        INSERT IGNORE INTO role_2022 (uid, role_type, added_by_uid, reason, create_time)
+        VALUES
+        <foreach collection="roles" item="role" separator=",">
+            (#{uid}, #{role}, #{hostUid}, #{reason}, CURRENT_TIMESTAMP)
+        </foreach>
+    </insert>
+
+    <delete id="deleteUserRoles">
+        DELETE FROM role_2022
+        WHERE uid = #{uid} AND role_type IN
+        <foreach collection="roles" item="role" open="(" close=")" separator=",">
+            #{role}
+        </foreach>
+    </delete>
     <!--<cache/>-->
 </mapper>

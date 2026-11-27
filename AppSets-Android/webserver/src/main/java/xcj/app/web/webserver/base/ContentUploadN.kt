@@ -20,8 +20,12 @@ class ContentUploadN(
 
     var current: Long = 0L
     var total: Long = 0L
+    var contentId: String? = null
 
-    private val files: MutableSet<File> = mutableSetOf()
+    private val progressThrottle = ProgressThrottle()
+
+    private val files: MutableSet<File> =
+        java.util.Collections.synchronizedSet(mutableSetOf())
 
     fun addHttpContent(
         httpContent: HttpContent,
@@ -35,7 +39,9 @@ class ContentUploadN(
             val currentFileUpload = currentPartialHttpData
             current = currentFileUpload.length()
             val receiveProgressListener = listenersProvider?.provideReceiveProgressListener()
-            if (receiveProgressListener != null) {
+            if (receiveProgressListener != null &&
+                progressThrottle.shouldReport(current, total)
+            ) {
                 val dataProgressInfo = DataProgressInfoPool.obtainById(id)
                 dataProgressInfo.name = currentFileUpload.filename
                 dataProgressInfo.total = total
@@ -54,17 +60,40 @@ class ContentUploadN(
                 }
                 val fileUpload = interfaceHttpData
                 if (interfaceHttpData.isCompleted) {
+                    if (RecentRequestIds.contains(contentId)) {
+                        // Retried upload: the first request already saved it.
+                        PurpleLogger.current.d(
+                            TAG,
+                            "addHttpContent, duplicate contentId:$contentId, drop upload"
+                        )
+                        fileUpload.release()
+                        continue
+                    }
                     val fileCreator = componentsProvider?.provideFileCreator()
                     if (fileCreator != null) {
                         val fileToSave =
                             fileCreator.makeFileIfNeeded(fileUpload.filename, createFile = false)
                         if (fileToSave != null) {
-                            fileUpload.renameTo(fileToSave)
-                            files.add(fileToSave)
+                            val renamed = fileUpload.renameTo(fileToSave)
+                            if (renamed) {
+                                files.add(fileToSave)
+                            } else {
+                                PurpleLogger.current.d(
+                                    TAG,
+                                    "addHttpContent, renameTo failed, save as:$fileToSave"
+                                )
+                                // Releasing a successfully renamed upload would
+                                // delete the saved file, so only drop the
+                                // temporary file when the rename failed.
+                                fileUpload.release()
+                            }
+                        } else {
+                            fileUpload.release()
                         }
+                    } else {
+                        fileUpload.release()
                     }
-                    PurpleLogger.current.d(TAG, "addHttpContent, release fileUpload")
-                    //fileUpload.release()
+                    PurpleLogger.current.d(TAG, "addHttpContent, handle fileUpload done")
                 }
 
             }

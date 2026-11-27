@@ -16,10 +16,11 @@ object ModuleConfig {
 
     var isTest: Boolean = false
 
+    @Volatile
     var moduleConfiguration: ModuleConfiguration = createConfiguration()
 
     private fun createConfiguration(): ModuleConfiguration {
-        return if (isTest) {
+        val baseConfiguration = if (isTest) {
             ModuleConfiguration(
                 canSignUp = true,
                 apiSchema = "https",
@@ -32,15 +33,41 @@ object ModuleConfig {
         } else {
             ModuleConfiguration(
                 canSignUp = true,
-                apiSchema = "https",
-                apiHost = "8.137.93.144",
-                apiPort = 3401,
+                apiSchema = ServerConfig.DEFAULT_SCHEMA,
+                apiHost = ServerConfig.DEFAULT_HOST,
+                apiPort = ServerConfig.DEFAULT_PORT,
                 apiUrl = "",
                 appsetsAppId = "APPSETS2023071579019880338529",
                 imBrokerProperties = ""
             )
-
         }
+
+        // Read synchronously before any Retrofit service is created. The custom
+        // address must be applied before ApiProvider builds its base URL cache.
+        val customConfig = ServerConfigPreferences.read()
+        return if (customConfig == null) {
+            baseConfiguration
+        } else {
+            baseConfiguration.copy(
+                apiSchema = customConfig.schema,
+                apiHost = customConfig.host,
+                apiPort = customConfig.port,
+                // ApiProvider builds "${schema}://${apiUrl}" when apiUrl is set.
+                apiUrl = if (customConfig.path.isEmpty()) {
+                    ""
+                } else {
+                    "${customConfig.host}:${customConfig.port}${customConfig.path}"
+                }
+            )
+        }
+    }
+
+    /**
+     * Re-reads the persisted custom server address. Called during module init,
+     * before any API provider has been created.
+     */
+    fun reload() {
+        moduleConfiguration = createConfiguration()
     }
 
     fun isNeedUpdateImBrokerProperties(): Boolean {

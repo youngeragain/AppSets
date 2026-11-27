@@ -1,37 +1,31 @@
 package xcj.app.main.util
 
+/**
+ * 内容检查链。
+ *
+ * 旧实现把当前索引 [mIndex] 保存在单例对象上，多个请求并发调用时会互相覆盖索引，
+ * 甚至重复/跳过一个检查器。这里改为无状态的链式递归调用。
+ */
 class RealContentCheckChain : ContentCheckChain {
     private val mContentCheckers = mutableListOf<ContentChecker>()
-    private var mIndex = 0
-    private var mIndexContentCheckerProceed = false
 
     fun setAddContentCheckers(contentCheckers: List<ContentChecker>) {
         mContentCheckers.addAll(contentCheckers)
     }
 
-    private fun setIndex(index: Int) {
-        mIndex = index
+    override fun <I, O> proceed(input: I?): O? {
+        return proceedAt(0, input)
     }
 
-    override fun <I, O> proceed(input: I?): O? {
-        if (mIndex >= mContentCheckers.size) {
-            throw Exception()
+    private fun <I, O> proceedAt(index: Int, input: I?): O? {
+        if (index >= mContentCheckers.size) {
+            return input as? O
         }
-        mIndexContentCheckerProceed = true
-        val nextCheckChain = RealContentCheckChain().apply {
-            this@RealContentCheckChain.setAddContentCheckers(mContentCheckers)
-            this@RealContentCheckChain.setIndex(mIndex + 1)
-        }
-
-        val contentChecker = mContentCheckers.get(mIndex)
-        val canPass = contentChecker.check<I>(input)
-        if (!canPass) {
+        val contentChecker = mContentCheckers[index]
+        if (!contentChecker.check<I>(input)) {
             return null
         }
-        val transformedInput = contentChecker.transform<I, I>(input)
-        if (mIndex + 1 == mContentCheckers.size) {
-            return transformedInput as? O
-        }
-        return nextCheckChain.proceed<I, O>(transformedInput)
+        val transformedInput: I? = contentChecker.transform<I, I>(input)
+        return proceedAt<I, O>(index + 1, transformedInput)
     }
 }

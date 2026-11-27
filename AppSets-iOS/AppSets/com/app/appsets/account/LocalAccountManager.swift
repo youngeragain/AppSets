@@ -112,6 +112,16 @@ class LocalAccountManager {
         
     }
     
+    /// Called when the server reports that the stored token is missing,
+    /// expired or revoked (for example because single-device login revoked it).
+    func handleAuthFailure() {
+        PurpleLogger.current.d(LocalAccountManager.TAG, "handleAuthFailure")
+        guard isLogged() else {
+            return
+        }
+        onUserLogout(by: LocalAccountManager.LOGOUT_BY_TOKEN_EXPIRE)
+    }
+
     func restoreLoginStatusStateIfNeeded(){
         switch loginStatusState
         {
@@ -160,6 +170,18 @@ class LocalAccountManager {
         
     }
     
+    func updateUserInfo(_ userInfo: UserInfo) {
+        switch loginStatusState {
+        case .Logged(_, let token):
+            loginStatusState = .Logged(userInfo: userInfo, token: token)
+            saveUserInfo(userInfo)
+        case .TempLogged(_, let token):
+            loginStatusState = .TempLogged(userInfo: userInfo, token: token)
+        default:
+            break
+        }
+    }
+
     func onUserLogout(by: String = LOGOUT_BY_MANUALLY){
         PurpleLogger.current.d(LocalAccountManager.TAG, "onUseLogout, by:\(by)")
         loginStatusState = LoginStatusState.NotLogged(userInfo: UserInfo.defaultUser())

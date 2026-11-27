@@ -8,54 +8,99 @@ import android.os.Binder
 import android.os.IBinder
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
-import kotlin.concurrent.thread
-import kotlin.math.abs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.util.concurrent.CopyOnWriteArrayList
 
 class NetStateService : Service() {
-    private lateinit var netStateBinder: NetStateBinder
-    private var start:Boolean = false
-    private var paused:Boolean = false
-    private lateinit var netSpeedCheckRunnable: Runnable
-    private var checkInterval:Long = 1000
-    fun newNetSpeedCheckRunnable():Runnable = object :Runnable{
-        private val lock = 0
-        private val allBytes:Long = 0L
-        private var lastBytes:Long = 0L
-        override fun run() {
-            do {
-                if(netStateBinder.isListenersEmpty())
-                    continue
-                if(paused)
-                    continue
-                val uidRxBytes = TrafficStats.getUidTxBytes(applicationInfo.uid)
-                val netSpeedMap = if(uidRxBytes==TrafficStats.UNSUPPORTED.toLong()){
-                    mapOf(application.applicationInfo to "0KB/s")
-                }else{
-                    val l = abs((uidRxBytes - lastBytes) / checkInterval * 1024)
-                    mapOf(application.applicationInfo to "${l}KB/s")
-                }
-                netStateBinder.onNetSpeed(netSpeedMap)
-                lastBytes = uidRxBytes
-                Thread.sleep(checkInterval)
-            }while (start)
-        }
+    companion object {
+        private const val CHECK_INTERVAL_MS = 1000L
+        private const val IDLE_INTERVAL_MS = 500L
     }
+
+    private lateinit var netStateBinder: NetStateBinder
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var checkJob: Job? = null
+
+    @Volatile
+    private var paused: Boolean = false
+
     override fun onBind(intent: Intent?): IBinder {
         return netStateBinder
     }
+
     override fun onCreate() {
         super.onCreate()
         netStateBinder = NetStateBinder()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    override fun onDestroy() {
+        checkJob?.cancel()
+        checkJob = null
+        serviceScope.cancel()
+        super.onDestroy()
+    }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         return super.onStartCommand(intent, flags, startId)
     }
-    fun start(){
-        start = true
+
+    fun start() {
         paused = false
-        thread(block = netSpeedCheckRunnable as Function0<Unit>)
+        if (checkJob?.isActive == true) {
+            return
+        }
+        checkJob = serviceScope.launch {
+            var lastBytes = readTotalBytes() ?: 0L
+            while (isActive) {
+                if (paused || netStateBinder.isListenersEmpty()) {
+                    lastBytes = readTotalBytes() ?: lastBytes
+                    delay(IDLE_INTERVAL_MS)
+                    continue
+                }
+                val currentBytes = readTotalBytes()
+                if (currentBytes == null) {
+                    netStateBinder.onNetSpeed(
+                        mapOf(application.applicationInfo to "0KB/s")
+                    )
+                    delay(CHECK_INTERVAL_MS)
+                    continue
+                }
+                val deltaBytes = (currentBytes - lastBytes).coerceAtLeast(0L)
+                val speedKBPerSecond =
+                    deltaBytes.toDouble() / (CHECK_INTERVAL_MS / 1000.0) / 1024.0
+                netStateBinder.onNetSpeed(
+                    mapOf(
+                        application.applicationInfo to
+                                String.format("%.1fKB/s", speedKBPerSecond)
+                    )
+                )
+                lastBytes = currentBytes
+                delay(CHECK_INTERVAL_MS)
+            }
+        }
+    }
+
+    fun pause() {
+        paused = true
+    }
+
+    private fun readTotalBytes(): Long? {
+        val uid = applicationInfo.uid
+        val txBytes = TrafficStats.getUidTxBytes(uid)
+        val rxBytes = TrafficStats.getUidRxBytes(uid)
+        if (txBytes == TrafficStats.UNSUPPORTED.toLong() ||
+            rxBytes == TrafficStats.UNSUPPORTED.toLong()
+        ) {
+            return null
+        }
+        return txBytes + rxBytes
     }
 }
 
@@ -72,8 +117,8 @@ interface OnNetStateCallback{
     fun getLifecycleOwner():LifecycleOwner
 }
 
-class NetStateBinder: Binder() {
-    private val netStateListeners:MutableList<OnNetStateCallback> = mutableListOf()
+class NetStateBinder : Binder() {
+    private val netStateListeners: MutableList<OnNetStateCallback> = CopyOnWriteArrayList()
     fun isListenersEmpty(): Boolean = netStateListeners.isEmpty()
     fun addNetStateCallback(onNetStateCallback: OnNetStateCallback){
         netStateListeners.add(onNetStateCallback)

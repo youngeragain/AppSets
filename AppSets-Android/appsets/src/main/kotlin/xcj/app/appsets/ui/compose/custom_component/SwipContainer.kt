@@ -2,11 +2,11 @@
 
 package xcj.app.appsets.ui.compose.custom_component
 
-import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
@@ -18,10 +18,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -38,18 +41,30 @@ sealed interface DragValue {
 @Composable
 fun SwipeContainer(
     squareSize: Dp = 48.dp,
+    knobColor: Color = MaterialTheme.colorScheme.secondaryContainer,
     onDragValueChanged: (DragValue) -> Unit,
-    dragContent: @Composable () -> Unit
+    dragContent: @Composable () -> Unit,
 ) {
     val width = squareSize * 2
     val state: AnchoredDraggableState<DragValue> =
-        rememberSwipeContainerState(squareSize, onDragValueChanged)
+        rememberSwipeContainerState(squareSize)
+    val flingBehavior = AnchoredDraggableDefaults.flingBehavior(
+        state = state,
+        positionalThreshold = { it },
+        animationSpec = tween(450)
+    )
+    LaunchedEffect(state) {
+        snapshotFlow { state.settledValue }.collect { dragValue ->
+            onDragValueChanged(dragValue)
+        }
+    }
     Box(
         modifier = Modifier
             .width(width)
             .anchoredDraggable(
                 state = state,
-                orientation = Orientation.Horizontal
+                orientation = Orientation.Horizontal,
+                flingBehavior = flingBehavior
             )
             .clip(CircleShape)
             .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
@@ -64,7 +79,7 @@ fun SwipeContainer(
                     )
                 }
                 .size(squareSize)
-                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                .background(knobColor, CircleShape)
         ) {
             dragContent()
         }
@@ -74,7 +89,6 @@ fun SwipeContainer(
 @Composable
 fun rememberSwipeContainerState(
     squareSize: Dp,
-    onDragValueChanged: (DragValue) -> Unit
 ): AnchoredDraggableState<DragValue> {
     val density = LocalDensity.current
     val anchors = with(density) {
@@ -84,21 +98,7 @@ fun rememberSwipeContainerState(
         }
     }
     val state = remember {
-        AnchoredDraggableState<DragValue>(
-            initialValue = DragValue.Start,
-            positionalThreshold = {
-                it
-            },
-            velocityThreshold = {
-                anchors.maxPosition()
-            },
-            snapAnimationSpec = tween(450),
-            decayAnimationSpec = exponentialDecay(),
-            confirmValueChange = { dragValue ->
-                onDragValueChanged(dragValue)
-                true
-            }
-        )
+        AnchoredDraggableState<DragValue>(DragValue.Start)
     }
 
     SideEffect {

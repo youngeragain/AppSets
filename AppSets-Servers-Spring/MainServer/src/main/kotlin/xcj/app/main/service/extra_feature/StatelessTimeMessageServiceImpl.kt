@@ -18,7 +18,11 @@ class StatelessTimeMessageServiceImpl(
     private val zSetOps = stringRedisTemplate.opsForZSet()
 
     fun addTimeMessage(timeMessage: TimeMessage): DesignResponse<Boolean> {
-        val addResult = zSetOps.add(KEY_TIME_MESSAGE, timeMessage.content, System.currentTimeMillis().toDouble())
+        val content = timeMessage.content.trim()
+        if (content.isEmpty() || content.length > 500) {
+            return DesignResponse(code = ApiDesignCode.ERROR_CODE_INVALID_PARAMS, info = "Message length is invalid!", data = false)
+        }
+        val addResult = zSetOps.add(KEY_TIME_MESSAGE, content, System.currentTimeMillis().toDouble())
         return if (addResult == true) {
             DesignResponse(data = true)
         } else {

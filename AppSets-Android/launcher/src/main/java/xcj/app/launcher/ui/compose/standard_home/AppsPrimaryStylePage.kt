@@ -36,14 +36,13 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,6 +62,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import xcj.app.compose_share.components.CenteredDialogContainer
+import xcj.app.compose_share.components.rememberSyncedSliderState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -194,90 +195,126 @@ fun SettingsPanelVertical(appCardContainerSize: IntSize) {
                     )
 
                     Column {
-                        var sliderPositionForFontColumns by remember { mutableFloatStateOf(settings.appCountOnLine.toFloat()) }
+                        var sliderPositionForFontColumns by remember(settings.appCountOnLine) {
+                            mutableFloatStateOf(settings.appCountOnLine.toFloat())
+                        }
                         Text(
                             text = "Columns or Rows (${sliderPositionForFontColumns.roundToInt()})",
                             fontSize = 12.sp
                         )
-                        Slider(
+                        val sliderState = rememberSyncedSliderState(
                             value = sliderPositionForFontColumns,
+                            trackRange = 1f..20f
+                        )
+                        Slider(
+                            state = sliderState,
                             onValueChange = {
+                                sliderState.value = it
                                 sliderPositionForFontColumns = it
-                                viewModel.updateSettingsAppCountOnLine(it.roundToInt())
+                            },
+                            onValueChangeFinished = {
+                                viewModel.updateSettingsAppCountOnLine(
+                                    sliderPositionForFontColumns.roundToInt()
+                                )
                             },
                             colors = SliderDefaults.colors(
                                 thumbColor = MaterialTheme.colorScheme.secondary,
                                 activeTrackColor = MaterialTheme.colorScheme.secondary,
                                 inactiveTrackColor = MaterialTheme.colorScheme.secondaryContainer,
-                            ),
-                            steps = 0,
-                            valueRange = 1f..20f
+                            )
                         )
                     }
                     Column {
-                        var sliderPositionForFontSize by remember { mutableFloatStateOf(settings.appNameFontSize.toFloat()) }
+                        var sliderPositionForFontSize by remember(settings.appNameFontSize) {
+                            mutableFloatStateOf(settings.appNameFontSize.toFloat())
+                        }
                         Text(
                             text = "Font Size (${sliderPositionForFontSize.roundToInt()})",
                             fontSize = 12.sp
                         )
-                        Slider(
+                        val sliderState = rememberSyncedSliderState(
                             value = sliderPositionForFontSize,
+                            trackRange = 4f..24f
+                        )
+                        Slider(
+                            state = sliderState,
                             onValueChange = {
+                                sliderState.value = it
                                 sliderPositionForFontSize = it
-                                viewModel.updateSettingsAppNameFontSize(it.roundToInt())
+                            },
+                            onValueChangeFinished = {
+                                viewModel.updateSettingsAppNameFontSize(
+                                    sliderPositionForFontSize.roundToInt()
+                                )
                             },
                             colors = SliderDefaults.colors(
                                 thumbColor = MaterialTheme.colorScheme.secondary,
                                 activeTrackColor = MaterialTheme.colorScheme.secondary,
                                 inactiveTrackColor = MaterialTheme.colorScheme.secondaryContainer,
-                            ),
-                            steps = 0,
-                            valueRange = 4f..24f
+                            )
                         )
                     }
 
 
                     Column {
-                        var sliderPositionForIcon by remember { mutableFloatStateOf(settings.appIconSize.toFloat()) }
+                        var sliderPositionForIcon by remember(settings.appIconSize) {
+                            mutableFloatStateOf(settings.appIconSize.toFloat())
+                        }
                         Text(
                             text = "App Icon Size (${sliderPositionForIcon.roundToInt()})",
                             fontSize = 12.sp
                         )
-                        Slider(
+                        val sliderState = rememberSyncedSliderState(
                             value = sliderPositionForIcon,
+                            trackRange = 24f..98f
+                        )
+                        Slider(
+                            state = sliderState,
                             onValueChange = {
+                                sliderState.value = it
                                 sliderPositionForIcon = it
-                                viewModel.updateSettingsAppIconSize(it.roundToInt())
+                            },
+                            onValueChangeFinished = {
+                                viewModel.updateSettingsAppIconSize(
+                                    sliderPositionForIcon.roundToInt()
+                                )
                             },
                             colors = SliderDefaults.colors(
                                 thumbColor = MaterialTheme.colorScheme.secondary,
                                 activeTrackColor = MaterialTheme.colorScheme.secondary,
                                 inactiveTrackColor = MaterialTheme.colorScheme.secondaryContainer,
-                            ),
-                            steps = 0,
-                            valueRange = 24f..98f
+                            )
                         )
                     }
 
                     Column {
-                        var sliderPositionForSpace by remember { mutableFloatStateOf(settings.appCardSpace.toFloat()) }
+                        var sliderPositionForSpace by remember(settings.appCardSpace) {
+                            mutableFloatStateOf(settings.appCardSpace.toFloat())
+                        }
                         Text(
                             text = "Card Space (${sliderPositionForSpace.roundToInt()})",
                             fontSize = 12.sp
                         )
-                        Slider(
+                        val sliderState = rememberSyncedSliderState(
                             value = sliderPositionForSpace,
+                            trackRange = 0f..20f
+                        )
+                        Slider(
+                            state = sliderState,
                             onValueChange = {
+                                sliderState.value = it
                                 sliderPositionForSpace = it
-                                viewModel.updateSettingsAppCardSpace(it.roundToInt())
+                            },
+                            onValueChangeFinished = {
+                                viewModel.updateSettingsAppCardSpace(
+                                    sliderPositionForSpace.roundToInt()
+                                )
                             },
                             colors = SliderDefaults.colors(
                                 thumbColor = MaterialTheme.colorScheme.secondary,
                                 activeTrackColor = MaterialTheme.colorScheme.secondary,
                                 inactiveTrackColor = MaterialTheme.colorScheme.secondaryContainer,
-                            ),
-                            steps = 0,
-                            valueRange = 0f..20f
+                            )
                         )
                     }
                 }
@@ -429,20 +466,19 @@ fun SettingsPanelVertical(appCardContainerSize: IntSize) {
                             )
                         }
                     }
-                    if (currentColorToChange != -1) {
-                        ColorSelector(
-                            currentColorToChange = currentColorToChange,
-                            onDismissRequest = {
+                    ColorSelector(
+                        visible = currentColorToChange != -1,
+                        currentColorToChange = currentColorToChange,
+                        onDismissRequest = {
+                            currentColorToChange = -1
+                        },
+                        onConfirmColor = { color ->
+                            coroutineScope.launch {
+                                viewModel.updateSettingsColor(color, currentColorToChange)
                                 currentColorToChange = -1
-                            },
-                            onConfirmColor = { color ->
-                                coroutineScope.launch {
-                                    viewModel.updateSettingsColor(color, currentColorToChange)
-                                    currentColorToChange = -1
-                                }
                             }
-                        )
-                    }
+                        }
+                    )
                 }
             }
         }
@@ -451,6 +487,7 @@ fun SettingsPanelVertical(appCardContainerSize: IntSize) {
 
 @Composable
 fun ColorSelector(
+    visible: Boolean,
     currentColorToChange: Int,
     onDismissRequest: () -> Unit,
     onConfirmColor: (Color?) -> Unit,
@@ -458,10 +495,21 @@ fun ColorSelector(
     var colorCurrent by remember {
         mutableStateOf<Color?>(null)
     }
+    var lastColorToChange by remember { mutableStateOf(currentColorToChange) }
+    LaunchedEffect(currentColorToChange) {
+        if (currentColorToChange != -1) {
+            lastColorToChange = currentColorToChange
+        }
+    }
+    val targetColorToChange = if (currentColorToChange != -1) {
+        currentColorToChange
+    } else {
+        lastColorToChange
+    }
     val viewModel = viewModel<StandardWindowHomeViewModel>()
     val context = LocalContext.current
     val settings by viewModel.settings
-    val sliderDefaultColor = when (currentColorToChange) {
+    val sliderDefaultColor = when (targetColorToChange) {
         AppsPageSettings.PAGE_BACKGROUND -> {
             (settings.pageBackgroundState as? WindowHomeBackgroundState.Color)?.color?.let {
                 Color(it)
@@ -481,15 +529,16 @@ fun ColorSelector(
         else -> null
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    CenteredDialogContainer(
+        visible = visible,
         onDismissRequest = onDismissRequest,
-        sheetState = sheetState
+        maxWidth = 420.dp
     ) {
         Column(
             modifier = Modifier
-                .width(300.dp)
-                .align(Alignment.CenterHorizontally),
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             ColorSliderVertical(
                 modifier = Modifier

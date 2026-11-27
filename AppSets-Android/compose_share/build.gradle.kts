@@ -4,7 +4,6 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.google.ksp)
-    alias(libs.plugins.kotlin.android)
 }
 
 configure<LibraryExtension> {
@@ -46,6 +45,7 @@ configure<LibraryExtension> {
 dependencies {
 
     compileOnly(project(":starter"))
+    compileOnly(libs.androidx.datastore.preferences)
 
     val composeBom = platform(libs.androidx.compose.bom)
     api(composeBom)
@@ -60,7 +60,9 @@ dependencies {
     api(libs.androidx.navigation.compose)
 
     api(libs.haze)
-    api(libs.haze.materials)
+    api(libs.haze.blur)
+    api(libs.haze.glass)
+    api(libs.haze.glass.material3)
 
     api(libs.google.ksp.api)
 

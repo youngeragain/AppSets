@@ -4,7 +4,6 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.google.ksp)
     alias(libs.plugins.kotlin.parcelize)
-    alias(libs.plugins.kotlin.android)
 }
 
 configure<LibraryExtension> {
@@ -46,8 +45,10 @@ dependencies {
     api(libs.androidx.annotation)
     api(libs.androidx.appcompat)
     api(libs.androidx.core.ktx)
+    api(libs.androidx.datastore.preferences)
 
     api(libs.google.gson)
+    implementation(libs.xlog)
 
     api(libs.retrofit.converter.gson)
     api(libs.okhttp.logging)

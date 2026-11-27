@@ -1,18 +1,39 @@
 package xcj.app.compose_share.dynamic
 
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.gson.Gson
 import dalvik.system.DexClassLoader
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import xcj.app.compose_share.purple_module.MySharedPreferences
+import xcj.app.compose_share.purple_module.ModuleConstant
+import xcj.app.starter.android.datastore.PreferencesStore
+import xcj.app.starter.android.datastore.preferencesStore
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.starter.test.DexClassScanner
 import xcj.app.starter.test.LocalAndroidContextFileDir
 import java.io.File
 
 object PluginsRegistry : IPluginsRegistry {
+
     private const val TAG = "PluginsRegistry"
+
+    private const val KEY_DYNAMIC_COMPOSE_KEYS = "dynamic_compose_keys"
+    private const val PREFIX_DYNAMIC_COMPOSE = "dynamic_compose_"
+
+    private val store: PreferencesStore by lazy {
+        preferencesStore(ModuleConstant.MODULE_SHARED_PREFERENCES_DEFAULT)
+    }
+
+    private fun composeKey(key: String) = stringPreferencesKey(PREFIX_DYNAMIC_COMPOSE + key)
+    private val dynamicComposeKeysKey = stringPreferencesKey(KEY_DYNAMIC_COMPOSE_KEYS)
+
+    private suspend fun readString(key: String): String? {
+        return store.get(stringPreferencesKey(key), "").ifEmpty { null }
+    }
+
     suspend fun loadMethodsToContainer(composeMethodsAware: ComposeMethodsAware) {
         withContext(
             Dispatchers.IO +
@@ -46,8 +67,10 @@ object PluginsRegistry : IPluginsRegistry {
         }
     }
 
-    private fun <I : IComposeMethodsAware> loadAllAAR(): Map<String, List<Class<I>>?>? {
-        val keysJson = MySharedPreferences.getString("dynamic_compose_keys")
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <I : IComposeMethodsAware> loadAllAAR(): Map<String, List<Class<I>>?>? {
+        val preferences = store.preferences.first()
+        val keysJson = preferences[dynamicComposeKeysKey]
         if (keysJson.isNullOrEmpty()) {
             return null
         }
@@ -55,7 +78,7 @@ object PluginsRegistry : IPluginsRegistry {
         val gson = Gson()
         val dynamicComposeKeys = gson.fromJson(keysJson, DynamicComposeKeys::class.java)
         dynamicComposeKeys.keys.mapNotNull { key ->
-            val value = MySharedPreferences.getString("dynamic_compose_${key}")
+            val value = preferences[composeKey(key)]
             if (value.isNullOrEmpty()) {
                 return@mapNotNull null
             } else {
@@ -90,7 +113,7 @@ object PluginsRegistry : IPluginsRegistry {
         return aarClazzListMap
     }
 
-    fun registerAARFromExternal(filePath: String): Boolean {
+    suspend fun registerAARFromExternal(filePath: String): Boolean {
         val file = File(filePath)
         PurpleLogger.current.d(
             TAG,
@@ -107,168 +130,176 @@ object PluginsRegistry : IPluginsRegistry {
         if (!dir.exists() || !dir.isDirectory) {
             return false
         }
-        runCatching {
+        return try {
             val result = registerByAAR(file.path)
             if (result) {
                 PurpleLogger.current.d(TAG, "loadAARFromExternal success!")
             } else {
                 PurpleLogger.current.d(TAG, "loadAARFromExternal failed!")
-                //file.delete()
             }
-            return result
-        }.onFailure {
-            it.printStackTrace()
+            result
+        } catch (cancellationException: CancellationException) {
+            throw cancellationException
+        } catch (exception: Exception) {
+            exception.printStackTrace()
             PurpleLogger.current.d(
                 TAG,
-                "loadAARFromExternal failed! exception " + it.message
+                "loadAARFromExternal failed! exception " + exception.message
             )
+            false
         }
-        return false
     }
 
-    override fun registerByAAR(aarPath: String): Boolean {
+    override suspend fun registerByAAR(aarPath: String): Boolean = withContext(Dispatchers.IO) {
         val file = File(aarPath)
         if (!file.exists()) {
             PurpleLogger.current.d(
                 TAG,
                 "registerByAAR, early return because the aar file not exist!"
             )
-            return false
+            return@withContext false
         }
         val key = file.nameWithoutExtension
-        val keyObjectJson = MySharedPreferences.getString("dynamic_compose_${key}")
+        val keyObjectJson = readString(PREFIX_DYNAMIC_COMPOSE + key)
         if (!keyObjectJson.isNullOrEmpty()) {
             PurpleLogger.current.d(
                 TAG,
                 "registerByAAR, early return because this has same aar file!"
             )
-            return false
+            return@withContext false
         }
-        val dexClassLoader =
-            DexClassLoader(
-                aarPath,
-                LocalAndroidContextFileDir.current.dynamicAAROPTDir,
-                null,
-                javaClass.classLoader
-            )
-        runCatching {
+        val iComposeMethodsClazzList = try {
+            val dexClassLoader =
+                DexClassLoader(
+                    aarPath,
+                    LocalAndroidContextFileDir.current.dynamicAAROPTDir,
+                    null,
+                    javaClass.classLoader
+                )
             DexClassScanner.setDexClassLoader(dexClassLoader)
-            val allIComposeMethods =
+            try {
                 DexClassScanner.getAllClassByInterface(
                     IComposeMethodsAware::class.java,
                     "xcj.app.compose_share"
                 )?.filterNot {
                     it == AbstractComposeMethodsAware::class.java
                 }
-            DexClassScanner.setDexClassLoader(null)
-            allIComposeMethods
-        }.onFailure {
-            it.printStackTrace()
-            PurpleLogger.current.d(
-                TAG,
-                "Load IComposeMethod failed!" + it.message
-            )
-            return false
-        }.onSuccess { iComposeMethodsClazzList ->
-            if (iComposeMethodsClazzList.isNullOrEmpty()) {
-                PurpleLogger.current.d(
-                    TAG,
-                    "registerByAAR, early return because iComposeMethodsClazzList isNullOrEmpty!"
-                )
-                return false
+            } finally {
+                DexClassScanner.setDexClassLoader(null)
             }
+        } catch (cancellationException: CancellationException) {
+            throw cancellationException
+        } catch (exception: Exception) {
+            exception.printStackTrace()
             PurpleLogger.current.d(
                 TAG,
-                "Load IComposeMethod success! size of methods:${iComposeMethodsClazzList.size}"
+                "Load IComposeMethod failed!" + exception.message
             )
+            return@withContext false
+        }
+        if (iComposeMethodsClazzList.isNullOrEmpty()) {
+            PurpleLogger.current.d(
+                TAG,
+                "registerByAAR, early return because iComposeMethodsClazzList isNullOrEmpty!"
+            )
+            return@withContext false
+        }
+        PurpleLogger.current.d(
+            TAG,
+            "Load IComposeMethod success! size of methods:${iComposeMethodsClazzList.size}"
+        )
+        try {
             val gson = Gson()
-            if (keyObjectJson.isNullOrEmpty()) {
+            store.edit { preferences ->
                 val dynamicComposeKeyObject = DynamicComposeKeyObject(
                     aarPath,
                     iComposeMethodsClazzList.mapNotNull { clazz -> clazz.canonicalName }
                         .toMutableList()
                 )
-                val json = gson.toJson(dynamicComposeKeyObject)
-                MySharedPreferences.putString("dynamic_compose_${key}", json)
+                preferences[composeKey(key)] = gson.toJson(dynamicComposeKeyObject)
 
-            } else {
-                val dynamicComposeKeyObject =
-                    gson.fromJson(keyObjectJson, DynamicComposeKeyObject::class.java)
-                dynamicComposeKeyObject.aarPath
-                val json = gson.toJson(dynamicComposeKeyObject)
-                MySharedPreferences.putString("dynamic_compose_${key}", json)
-            }
-            val keysJson = MySharedPreferences.getString("dynamic_compose_keys")
-            if (keysJson.isNullOrEmpty()) {
-                val dynamicComposeKeys = DynamicComposeKeys(mutableListOf(key))
-                val json = gson.toJson(dynamicComposeKeys)
-                MySharedPreferences.putString("dynamic_compose_keys", json)
-            } else {
-                val dynamicComposeKeys = gson.fromJson(keysJson, DynamicComposeKeys::class.java)
+                val keysJson = preferences[dynamicComposeKeysKey]
+                val dynamicComposeKeys = if (keysJson.isNullOrEmpty()) {
+                    DynamicComposeKeys(mutableListOf())
+                } else {
+                    gson.fromJson(keysJson, DynamicComposeKeys::class.java)
+                        ?: DynamicComposeKeys(mutableListOf())
+                }
                 if (!dynamicComposeKeys.keys.contains(key)) {
                     dynamicComposeKeys.keys.add(key)
-                    val json = gson.toJson(dynamicComposeKeys)
-                    MySharedPreferences.putString("dynamic_compose_keys", json)
                 }
+                preferences[dynamicComposeKeysKey] = gson.toJson(dynamicComposeKeys)
             }
-            return true
+            true
+        } catch (cancellationException: CancellationException) {
+            throw cancellationException
+        } catch (exception: Exception) {
+            exception.printStackTrace()
+            PurpleLogger.current.d(TAG, "registerByAAR, save failed:${exception.message}")
+            false
         }
-        return false
     }
 
-    fun unRegisterByAARByUser(
+    suspend fun unRegisterByAARByUser(
         aarName: String,
         iComposeMethods: IComposeMethodsAware? = null,
-        onFinish: (() -> Unit)? = null
+        onFinish: (() -> Unit)? = null,
     ) {
-        runCatching {
-            val keysJson = MySharedPreferences.getString("dynamic_compose_keys")
-            val gson = Gson()
-            var shouldRemoveKey = false
-            val keyObjectJson = MySharedPreferences.getString("dynamic_compose_${aarName}")
-            if (!keyObjectJson.isNullOrEmpty()) {
+        try {
+            var aarPathToDelete: String? = null
+            store.edit { preferences ->
+                val keyObjectJson = preferences[composeKey(aarName)] ?: return@edit
+                val gson = Gson()
                 val dynamicComposeKeyObject =
                     gson.fromJson(keyObjectJson, DynamicComposeKeyObject::class.java)
-                if (iComposeMethods == null) {
-                    if (!dynamicComposeKeyObject.aarPath.isNullOrEmpty()) {
-                        val aarFile = File(dynamicComposeKeyObject.aarPath!!)
-                        if (aarFile.exists())
-                            aarFile.delete()
-                    }
-                    MySharedPreferences.remove("dynamic_compose_${aarName}")
-                    shouldRemoveKey = true
+                        ?: return@edit
+                val shouldRemoveKey = if (iComposeMethods == null) {
+                    true
                 } else {
-                    dynamicComposeKeyObject.classNameList?.removeIf { it == iComposeMethods::class.java.canonicalName }
-                    if (dynamicComposeKeyObject.classNameList.isNullOrEmpty()) {
-                        if (!dynamicComposeKeyObject.aarPath.isNullOrEmpty()) {
-                            val aarFile = File(dynamicComposeKeyObject.aarPath!!)
-                            if (aarFile.exists())
-                                aarFile.delete()
-                        }
-                        MySharedPreferences.remove("dynamic_compose_${aarName}")
-                        shouldRemoveKey = true
-                    } else {
-                        val json = gson.toJson(dynamicComposeKeyObject)
-                        MySharedPreferences.putString("dynamic_compose_${aarName}", json)
+                    dynamicComposeKeyObject.classNameList?.removeIf {
+                        it == iComposeMethods::class.java.canonicalName
                     }
+                    dynamicComposeKeyObject.classNameList.isNullOrEmpty()
                 }
                 if (shouldRemoveKey) {
-                    MySharedPreferences.remove("dynamic_compose_keys")
+                    aarPathToDelete = dynamicComposeKeyObject.aarPath
+                    preferences.remove(composeKey(aarName))
+                    val keysJson = preferences[dynamicComposeKeysKey]
                     if (!keysJson.isNullOrEmpty()) {
                         val dynamicComposeKeys =
                             gson.fromJson(keysJson, DynamicComposeKeys::class.java)
-                        dynamicComposeKeys.keys.removeIf { it == aarName }
-                        val json = gson.toJson(dynamicComposeKeys)
-                        MySharedPreferences.putString("dynamic_compose_keys", json)
+                        if (dynamicComposeKeys != null) {
+                            dynamicComposeKeys.keys.removeIf { it == aarName }
+                            if (dynamicComposeKeys.keys.isEmpty()) {
+                                preferences.remove(dynamicComposeKeysKey)
+                            } else {
+                                preferences[dynamicComposeKeysKey] =
+                                    gson.toJson(dynamicComposeKeys)
+                            }
+                        }
                     }
+                } else {
+                    preferences[composeKey(aarName)] = gson.toJson(dynamicComposeKeyObject)
                 }
             }
-        }.onSuccess {
+            aarPathToDelete?.let { path ->
+                val aarFile = File(path)
+                if (aarFile.exists()) {
+                    aarFile.delete()
+                }
+            }
             PurpleLogger.current.d(
                 TAG,
                 "unRegisterByAARByUser success: iComposeMethods:${iComposeMethods}"
             )
             onFinish?.invoke()
+        } catch (cancellationException: CancellationException) {
+            throw cancellationException
+        } catch (exception: Exception) {
+            PurpleLogger.current.d(
+                TAG,
+                "unRegisterByAARByUser failed:${exception.message}"
+            )
         }
     }
 

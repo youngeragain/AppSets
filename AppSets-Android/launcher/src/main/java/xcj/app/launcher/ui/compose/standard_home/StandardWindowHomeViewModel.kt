@@ -12,6 +12,8 @@ import com.google.gson.Gson
 import kotlinx.coroutines.launch
 import xcj.app.launcher.ui.model.AppStyle
 import xcj.app.launcher.ui.model.StyledAppDefinition
+import xcj.app.starter.android.datastore.PreferencesStore
+import xcj.app.starter.android.datastore.preferencesStore
 import xcj.app.starter.android.util.PackageUtil
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.starter.test.LocalApplication
@@ -21,35 +23,48 @@ class StandardWindowHomeViewModel : ViewModel() {
     val apps: MutableList<StyledAppDefinition> = mutableStateListOf()
 
     val settings: MutableState<AppsPageSettings> = mutableStateOf(AppsPageSettings())
-    private val sharedPreferences = LocalApplication.current.getSharedPreferences(
-        AppsPageSettings.SHARE_PREFERENCES_NAME,
-        Context.MODE_PRIVATE
-    )
+    private val store: PreferencesStore by lazy {
+        preferencesStore(AppsPageSettings.SHARE_PREFERENCES_NAME)
+    }
     private val gson = Gson()
 
+    private var isPrepared = false
+
     init {
-        restoreSettings()
+        viewModelScope.launch {
+            restoreSettings()
+        }
     }
 
-    private fun restoreSettings() {
+    private suspend fun restoreSettings() {
         AppsPageSettings.restore(
-            sharedPreferences,
+            store,
             gson
         )?.let {
             settings.value = it
         }
     }
 
+    private fun saveSettings(settings: AppsPageSettings) {
+        viewModelScope.launch {
+            AppsPageSettings.save(store, gson, settings)
+        }
+    }
+
     fun prepare(context: Context) {
+        if (isPrepared) {
+            return
+        }
+        isPrepared = true
         val launcherIntentAppDefinitionListFlow =
             PackageUtil.getLauncherIntentAppDefinitionListFlow(context)
         viewModelScope.launch {
             launcherIntentAppDefinitionListFlow.collect { appDefinitionList ->
-                appDefinitionList.forEach { appDefinition ->
-                    val styledAppDefinition =
-                        StyledAppDefinition(appDefinition = appDefinition, style = AppStyle())
-                    apps.add(styledAppDefinition)
+                val styledAppDefinitions = appDefinitionList.map { appDefinition ->
+                    StyledAppDefinition(appDefinition = appDefinition, style = AppStyle())
                 }
+                apps.clear()
+                apps.addAll(styledAppDefinitions)
             }
         }
     }
@@ -91,27 +106,27 @@ class StandardWindowHomeViewModel : ViewModel() {
                     )
             }
         }
-        AppsPageSettings.save(sharedPreferences, gson, settings.value)
+        saveSettings(settings.value)
     }
 
     fun updateSettingsAppCountOnLine(count: Int) {
         settings.value = settings.value.copy(appCountOnLine = count)
-        AppsPageSettings.save(sharedPreferences, gson, settings.value)
+        saveSettings(settings.value)
     }
 
     fun updateSettingsAppIconSize(size: Int) {
         settings.value = settings.value.copy(appIconSize = size)
-        AppsPageSettings.save(sharedPreferences, gson, settings.value)
+        saveSettings(settings.value)
     }
 
     fun updateSettingsAppNameFontSize(size: Int) {
         settings.value = settings.value.copy(appNameFontSize = size)
-        AppsPageSettings.save(sharedPreferences, gson, settings.value)
+        saveSettings(settings.value)
     }
 
     fun updateSettingsAppCardSpace(size: Int) {
         settings.value = settings.value.copy(appCardSpace = size)
-        AppsPageSettings.save(sharedPreferences, gson, settings.value)
+        saveSettings(settings.value)
     }
 
     fun updateExistApp(styledApp: StyledAppDefinition) {

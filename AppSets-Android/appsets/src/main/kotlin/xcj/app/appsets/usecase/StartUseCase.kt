@@ -17,7 +17,7 @@ import xcj.app.starter.android.AppDefinition
 import xcj.app.starter.android.ItemDefinition
 import xcj.app.starter.android.util.PackageUtil
 import xcj.app.starter.android.util.PurpleLogger
-import xcj.app.starter.server.requestRaw
+import xcj.app.appsets.server.requestRaw
 import xcj.app.starter.test.LocalApplication
 
 class StartUseCase(

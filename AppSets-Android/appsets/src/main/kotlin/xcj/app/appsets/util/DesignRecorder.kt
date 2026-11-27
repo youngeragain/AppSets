@@ -3,6 +3,8 @@ package xcj.app.appsets.util
 import android.content.Context
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +37,8 @@ class DesignRecorder : DefaultLifecycleObserver {
 
     private var mCustomTimerTask: CustomTimerTask? = null
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+
 
     private fun stopWhenReachMaxSeconds() {
         stopRecord("reach the max record seconds:${outPut?.maxRecordSeconds ?: 0}")
@@ -48,6 +52,7 @@ class DesignRecorder : DefaultLifecycleObserver {
         this.outPut = outPut
     }
 
+    @Suppress("DEPRECATION")
     private fun initMediaRecorder(context: Context) {
         if (mMediaRecorder == null) {
             mMediaRecorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -83,6 +88,10 @@ class DesignRecorder : DefaultLifecycleObserver {
         }.onFailure {
             PurpleLogger.current.d(TAG, "release by:${by}, failed! ${it.message}")
         }
+        // Drop the released instance: keeping it lets the next recording reuse a
+        // released MediaRecorder and also keeps its native resources alive.
+        mMediaRecorder = null
+        mainHandler.removeCallbacksAndMessages(null)
     }
 
     fun stopRecord(by: String) {
@@ -269,7 +278,22 @@ class DesignRecorder : DefaultLifecycleObserver {
         var lastSaveSeconds: Int = 0
     ) : TimerTask() {
 
+        private val tickRunnable = Runnable {
+            // Ignore a stale tick if a new recording has already replaced this task.
+            if (mCustomTimerTask !== this@CustomTimerTask) {
+                return@Runnable
+            }
+            tick()
+        }
+
         override fun run() {
+            // Timer runs on a worker thread. Marshal all state changes and
+            // callbacks to the main thread and coalesce pending ticks.
+            mainHandler.removeCallbacks(tickRunnable)
+            mainHandler.post(tickRunnable)
+        }
+
+        private fun tick() {
             if (!isPrepared) {
                 PurpleLogger.current.d(TAG, "CustomTimerTask, not prepared, return")
                 return

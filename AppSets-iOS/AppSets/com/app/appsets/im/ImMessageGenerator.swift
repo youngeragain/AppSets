@@ -160,6 +160,7 @@ class ImMessageGenerator {
             fromInfo: messageFromInfo,
             toInfo: messageToInfo,
             messageGroupTag: getDicStringValue(groupMessageTag),
+            messageType: imMessageType ?? ImMessageDesignType.TYPE_TEXT,
             metadata: metadata
         )
         

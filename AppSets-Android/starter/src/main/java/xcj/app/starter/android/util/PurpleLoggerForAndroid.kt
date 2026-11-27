@@ -1,6 +1,8 @@
 package xcj.app.starter.android.util
 
 import android.util.Log
+import com.elvishew.xlog.Logger
+import xcj.app.starter.android.logging.AppLogManager
 import xcj.app.starter.foundation.Identifiable
 import xcj.app.starter.foundation.purple_composer.IPurpleLogger
 import xcj.app.starter.foundation.purple_composer.LoggingState
@@ -8,7 +10,7 @@ import xcj.app.starter.test.Purple
 
 class PurpleLoggerForAndroid : IPurpleLogger {
 
-    override var enable: Boolean = true
+    override var enable: Boolean = false
 
     override fun tagPrefix(): String? {
         return Purple.TAG
@@ -32,48 +34,54 @@ class PurpleLoggerForAndroid : IPurpleLogger {
     }
 
     override fun logWithLevel(level: String, loggingState: LoggingState) {
-        val tagOverride = loggingState.tagOverride
-        when (level) {
-            IPurpleLogger.LEVEL_DEBUG -> {
-                Log.d(
-                    tagOverride,
-                    loggingState.messages.joinToString(", "),
-                    loggingState.throwable
-                )
-            }
-
-            IPurpleLogger.LEVEL_ERROR -> {
-                Log.e(
-                    tagOverride,
-                    loggingState.messages.joinToString(", "),
-                    loggingState.throwable
-                )
-            }
-
-            IPurpleLogger.LEVEL_WARN -> {
-                Log.w(
-                    tagOverride,
-                    loggingState.messages.joinToString(", "),
-                    loggingState.throwable
-                )
-            }
-
-            IPurpleLogger.LEVEL_INFO -> {
-                Log.i(
-                    tagOverride,
-                    loggingState.messages.joinToString(", "),
-                    loggingState.throwable
-                )
-            }
-
-            IPurpleLogger.LEVEL_VERBOSE -> {
-                Log.v(
-                    tagOverride,
-                    loggingState.messages.joinToString(", "),
-                    loggingState.throwable
-                )
-            }
+        if (!enable) {
+            return
         }
+        // The ComponentFactory can log before Application.onCreate has initialized
+        // the file logger. Use Logcat for those very early messages instead of
+        // accidentally initializing XLog without a file printer.
+        if (!AppLogManager.isInitialized()) {
+            val message = loggingState.messages.joinToString(", ")
+            val throwable = loggingState.throwable
+            when (level) {
+                IPurpleLogger.LEVEL_DEBUG -> Log.d(loggingState.tagOverride, message, throwable)
+                IPurpleLogger.LEVEL_ERROR -> Log.e(loggingState.tagOverride, message, throwable)
+                IPurpleLogger.LEVEL_WARN -> Log.w(loggingState.tagOverride, message, throwable)
+                IPurpleLogger.LEVEL_INFO -> Log.i(loggingState.tagOverride, message, throwable)
+                IPurpleLogger.LEVEL_VERBOSE -> Log.v(loggingState.tagOverride, message, throwable)
+            }
+            return
+        }
+        val logger = AppLogManager.logger(loggingState.tagOverride)
+        val message = loggingState.messages.joinToString(", ")
+        val throwable = loggingState.throwable
+        when (level) {
+            IPurpleLogger.LEVEL_DEBUG -> logger.printDebug(message, throwable)
+            IPurpleLogger.LEVEL_ERROR -> logger.printError(message, throwable)
+            IPurpleLogger.LEVEL_WARN -> logger.printWarn(message, throwable)
+            IPurpleLogger.LEVEL_INFO -> logger.printInfo(message, throwable)
+            IPurpleLogger.LEVEL_VERBOSE -> logger.printVerbose(message, throwable)
+        }
+    }
+
+    private fun Logger.printDebug(message: String, throwable: Throwable?) {
+        if (throwable == null) d(message) else d(message, throwable)
+    }
+
+    private fun Logger.printInfo(message: String, throwable: Throwable?) {
+        if (throwable == null) i(message) else i(message, throwable)
+    }
+
+    private fun Logger.printWarn(message: String, throwable: Throwable?) {
+        if (throwable == null) w(message) else w(message, throwable)
+    }
+
+    private fun Logger.printError(message: String, throwable: Throwable?) {
+        if (throwable == null) e(message) else e(message, throwable)
+    }
+
+    private fun Logger.printVerbose(message: String, throwable: Throwable?) {
+        if (throwable == null) v(message) else v(message, throwable)
     }
 
     fun d(

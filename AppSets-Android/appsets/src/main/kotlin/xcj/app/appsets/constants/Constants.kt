@@ -28,5 +28,6 @@ object Constants {
     const val Ubuntu_Touch = "Ubuntu Touch"
 
     const val AI_MODEL_INFO = "AI_Model_Info"
+    const val AGENT_ID = "Agent_Id"
 
 }

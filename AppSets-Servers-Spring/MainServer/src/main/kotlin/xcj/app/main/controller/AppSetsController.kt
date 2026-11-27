@@ -22,12 +22,15 @@ class AppSetsController(
     private val mediaContentService: MediaContentService
 ) {
     @ApiDesignPermission.VersionRequired(200)
+    @ApiDesignPermission.LoginRequired
     @RequestMapping("apptoken/get", method = [RequestMethod.POST])
     fun getAppToken(@RequestBody getAppTokenParam: GetAppTokenParam): DesignResponse<String?> {
         return appSetsService.getTokenAppSetsAppId(getAppTokenParam)
     }
 
     @ApiDesignPermission.VersionRequired(200)
+    @ApiDesignPermission.LoginRequired
+    @ApiDesignPermission.AdministratorRequired
     @RequestMapping("apptoken/create", method = [RequestMethod.POST])
     fun createAppSetsId(@RequestBody addAppTokenParams: AddAppTokenParam): DesignResponse<String> {
         return appSetsService.createAppSetsId(addAppTokenParams)

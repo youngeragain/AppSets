@@ -7,21 +7,23 @@ class SimpleKeywordsVerifier(private val redisTemplate: StringRedisTemplate) : C
 
     companion object {
         private const val TAG = "SimpleKeywordsVerifier"
+        private const val KEY = "Content_KeyWords_Of_Swearing"
     }
 
     override fun <I> check(input: I?): Boolean {
         PurpleLogger.current.d(TAG, "check")
-        if (input == null || input !is String)
-            return true
-        if (!redisTemplate.hasKey("Content_KeyWords_Of_Swearing")) {
+        if (input !is String || input.isBlank()) {
             return true
         }
-        return !(redisTemplate.opsForSet().members("Content_KeyWords_Of_Swearing")?.contains(input) ?: true)
+        val keywords = redisTemplate.opsForSet().members(KEY) ?: return true
+        val content = input.lowercase()
+        // 旧实现用 Set.contains(input) 比较“整段文本是否等于某个敏感词”，实际上永远拦不住。
+        return keywords.none { keyword ->
+            keyword.isNotBlank() && content.contains(keyword.lowercase())
+        }
     }
 
     override fun <I, O> transform(input: I?): O? {
-        PurpleLogger.current.d(TAG, "transform")
         return input as? O
     }
 }
-

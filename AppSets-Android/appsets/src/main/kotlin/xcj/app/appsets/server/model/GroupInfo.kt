@@ -4,6 +4,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Ignore
 import androidx.room.PrimaryKey
+import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 import xcj.app.appsets.im.Bio
 
@@ -30,13 +31,16 @@ data class GroupInfo(
     var userInfoList: MutableList<UserInfo>? = null,
 ) : Bio {
 
+    @IgnoredOnParcel
     override val bioId: String
         get() = groupId
 
+    @IgnoredOnParcel
     override val bioName: String?
         get() = name
 
     @Ignore
+    @IgnoredOnParcel
     override var bioUrl: Any? = null
 
     constructor() : this(

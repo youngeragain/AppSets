@@ -3,17 +3,16 @@ package xcj.app.io.tencent
 import com.tencent.qcloud.core.auth.BasicLifecycleCredentialProvider
 import com.tencent.qcloud.core.auth.QCloudLifecycleCredentials
 import com.tencent.qcloud.core.auth.SessionQCloudCredentials
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
 class STSCredentialProvider(
-    private val coroutineScope: CoroutineScope,
     private val tencentCosInfoProvider: TencentCosInfoProvider,
 ) :
     BasicLifecycleCredentialProvider() {
     override fun fetchNewCredentials(): QCloudLifecycleCredentials {
         // 然后解析响应，获取临时密钥信息
-        val tencentCosSTS = runBlocking(coroutineScope.coroutineContext) {
+        val tencentCosSTS = runBlocking(Dispatchers.IO) {
             tencentCosInfoProvider.getTencentCosSTS()
                 ?: throw IllegalStateException("fetchNewCredentials failed with null sts info.")
         }
@@ -26,7 +25,7 @@ class STSCredentialProvider(
 
         val serverSeconds = tencentCosSTS.serverTimeMills / 1000
 
-        val expiredTime = serverSeconds + tencentCosSTS.duration + 43200
+        val expiredTime = serverSeconds + tencentCosSTS.duration
 
         val startTime = serverSeconds
 

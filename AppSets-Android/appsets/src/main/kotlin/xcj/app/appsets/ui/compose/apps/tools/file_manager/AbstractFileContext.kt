@@ -27,12 +27,8 @@ class AbstractFileContext(
         if (current.isRoot) {
             return
         }
-        val parent = current.getParent()
-        val abstractFile = parent as? AbstractFile<*>
-        if (abstractFile == null) {
-            return
-        }
-        setCurrent(abstractFile, "pop_up")
+        val parent = current.getParent() ?: return
+        setCurrent(parent, "pop_up")
     }
 
 }

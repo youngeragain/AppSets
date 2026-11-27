@@ -61,7 +61,7 @@ class P2pPacketDecoder : ByteToMessageDecoder() {
         if (inBuf.readableBytes() < 7) return // Magic(2) + Type(1) + Length(4)
 
         inBuf.markReaderIndex()
-        val magic = inBuf.readUnsignedShort().toInt()
+        val magic = inBuf.readUnsignedShort()
         if (magic != 0xABCD) {
             inBuf.clear()
             ctx.close()

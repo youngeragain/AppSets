@@ -2,12 +2,12 @@
 
 package xcj.app.appsets.ui.compose.outside
 
-import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Spacer
@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import xcj.app.appsets.im.Bio
 import xcj.app.appsets.server.model.ScreenInfo
@@ -44,6 +43,12 @@ import kotlin.uuid.Uuid
 
 private const val TAG = "ScreensList"
 
+/** Width at which the feed switches from a single column to a responsive grid. */
+private val WideLayoutMinWidth = 600.dp
+
+/** Minimum width of one card in the responsive grid. */
+private val GridCardMinWidth = 200.dp
+
 @Composable
 fun ScreensList(
     modifier: Modifier,
@@ -54,45 +59,45 @@ fun ScreensList(
     onLoadMore: () -> Unit
 ) {
     VerticalOverscrollBox {
-        val configuration = LocalConfiguration.current
+        BoxWithConstraints {
+            if (maxWidth >= WideLayoutMinWidth) {
+                val scrollableState = rememberLazyStaggeredGridState()
 
-        if (configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-            val scrollableState = rememberLazyListState()
+                LoadMoreHandler(scrollableState = scrollableState) {
+                    onLoadMore()
+                }
 
-            LoadMoreHandler(scrollableState = scrollableState) {
-                onLoadMore()
+                WideScreenList(
+                    modifier = modifier,
+                    pageRouteName = pageRouteName,
+                    scrollableState = scrollableState,
+                    screens = screens,
+                    onBioClick = onBioClick,
+                    onScreenMediaClick = onScreenMediaClick
+                )
+            } else {
+                val scrollableState = rememberLazyListState()
+
+                LoadMoreHandler(scrollableState = scrollableState) {
+                    onLoadMore()
+                }
+
+                PortraitScreenList(
+                    modifier = modifier,
+                    pageRouteName = pageRouteName,
+                    scrollableState = scrollableState,
+                    screens = screens,
+                    onBioClick = onBioClick,
+                    onScreenMediaClick = onScreenMediaClick
+                )
             }
-
-            PortraitScreenList(
-                modifier = modifier,
-                pageRouteName = pageRouteName,
-                scrollableState = scrollableState,
-                screens = screens,
-                onBioClick = onBioClick,
-                onScreenMediaClick = onScreenMediaClick
-            )
-        } else {
-            val scrollableState = rememberLazyStaggeredGridState()
-
-            LoadMoreHandler(scrollableState = scrollableState) {
-                onLoadMore()
-            }
-
-            LandscapeScreenList(
-                modifier = modifier,
-                pageRouteName = pageRouteName,
-                scrollableState = scrollableState,
-                screens = screens,
-                onBioClick = onBioClick,
-                onScreenMediaClick = onScreenMediaClick
-            )
         }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalUuidApi::class)
 @Composable
-private fun LandscapeScreenList(
+private fun WideScreenList(
     modifier: Modifier,
     pageRouteName: String,
     screens: List<ScreenInfo>,
@@ -103,7 +108,7 @@ private fun LandscapeScreenList(
     val randomKeyPrefix = remember { Uuid.random().toString() }
     LazyVerticalStaggeredGrid(
         modifier = modifier,
-        columns = StaggeredGridCells.Fixed(3),
+        columns = StaggeredGridCells.Adaptive(minSize = GridCardMinWidth),
         contentPadding = statusBarWithTopActionBarPaddingValues(
             bottom = 150.dp,
             containsTopBarHeight = pageRouteName == PageRouteNames.UserProfilePage

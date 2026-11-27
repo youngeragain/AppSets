@@ -7,7 +7,6 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -16,7 +15,15 @@ import android.os.Message
 import android.os.ParcelFileDescriptor
 import android.util.Pair
 import android.widget.Toast
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import xcj.app.proxy.ui.compose.vpn.AppSetsVpnActivity
+import xcj.app.proxy.ui.compose.vpn.VpnPreferences
 import xcj.app.starter.android.util.PurpleLogger
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
@@ -46,6 +53,10 @@ class AppSetsVpnService : VpnService(), Handler.Callback {
 
     private var mConfigureIntent: PendingIntent? = null
 
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private var connectJob: Job? = null
+
     override fun onCreate() {
         // The handler is only used to show messages.
         if (mHandler == null) {
@@ -74,6 +85,7 @@ class AppSetsVpnService : VpnService(), Handler.Callback {
 
     override fun onDestroy() {
         disconnect()
+        serviceScope.cancel()
     }
 
     override fun handleMessage(message: Message): Boolean {
@@ -90,24 +102,27 @@ class AppSetsVpnService : VpnService(), Handler.Callback {
         updateForegroundNotification(xcj.app.proxy.R.string.connecting)
         mHandler?.sendEmptyMessage(xcj.app.proxy.R.string.connecting)
 
-        // Extract information from the shared preferences.
-        val prefs: SharedPreferences =
-            getSharedPreferences(AppSetsVpnActivity.Prefs.NAME, Context.MODE_PRIVATE)
-        val server = prefs.getString(AppSetsVpnActivity.Prefs.SERVER_ADDRESS, "") ?: ""
-        val secret = prefs.getString(AppSetsVpnActivity.Prefs.SHARED_SECRET, "")?.toByteArray()
-            ?: byteArrayOf()
-        val allow = prefs.getBoolean(AppSetsVpnActivity.Prefs.ALLOW, true)
-        val packages =
-            prefs.getStringSet(AppSetsVpnActivity.Prefs.PACKAGES, emptySet<String>()) ?: emptySet()
-        val port = prefs.getInt(AppSetsVpnActivity.Prefs.SERVER_PORT, 0)
-        val proxyHost = prefs.getString(AppSetsVpnActivity.Prefs.PROXY_HOSTNAME, "")
-        val proxyPort = prefs.getInt(AppSetsVpnActivity.Prefs.PROXY_PORT, 0)
-        startConnection(
-            AppSetsVpnConnection(
-                this, mNextConnectionId.getAndIncrement(), server, port, secret,
-                proxyHost, proxyPort, allow, packages
+        // Extract information from the data store.
+        connectJob?.cancel()
+        connectJob = serviceScope.launch {
+            val vpnPreferenceData = VpnPreferences.read()
+            if (!isActive) {
+                return@launch
+            }
+            startConnection(
+                AppSetsVpnConnection(
+                    this@AppSetsVpnService,
+                    mNextConnectionId.getAndIncrement(),
+                    vpnPreferenceData.serverAddress,
+                    vpnPreferenceData.serverPort,
+                    vpnPreferenceData.sharedSecret.toByteArray(),
+                    vpnPreferenceData.proxyHostname,
+                    vpnPreferenceData.proxyPort,
+                    vpnPreferenceData.allow,
+                    vpnPreferenceData.packages
+                )
             )
-        )
+        }
     }
 
     private fun startConnection(connection: AppSetsVpnConnection) {
@@ -143,6 +158,8 @@ class AppSetsVpnService : VpnService(), Handler.Callback {
     }
 
     private fun disconnect() {
+        connectJob?.cancel()
+        connectJob = null
         mHandler?.sendEmptyMessage(xcj.app.proxy.R.string.disconnected)
         setConnectingThread(null)
         setConnection(null)

@@ -7,7 +7,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.androidx.baselineprofile)
     alias(libs.plugins.google.ksp)
-    alias(libs.plugins.kotlin.android)
 }
 
 // apply(from = "custom_build.gradle")
@@ -32,14 +31,17 @@ configure<ApplicationExtension> {
         applicationId = "xcj.app.container"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
-        versionCode = 20260405
-        versionName = "2026.04.05"
+        versionCode = libs.versions.app.appsets.versionCode.get().toInt()
+        versionName = libs.versions.app.appsets.versionName.get()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
             abiFilters += "arm64-v8a"
         }
+
+        // The product ships English and Simplified Chinese resources only.
+        resourceConfigurations += listOf("en", "zh")
     }
 
     buildTypes {
@@ -59,6 +61,14 @@ configure<ApplicationExtension> {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            isDebuggable = false
+            isMinifyEnabled = false
+            isShrinkResources = false
+            matchingFallbacks += listOf("release")
         }
     }
 
@@ -83,6 +93,10 @@ configure<ApplicationExtension> {
         targetCompatibility = JavaVersion.VERSION_21
     }
 
+    androidResources {
+        ignoreAssetsPatterns += "PublicSuffixDatabase.list"
+    }
+
     packaging {
         resources {
             excludes += listOf(
@@ -94,7 +108,16 @@ configure<ApplicationExtension> {
                 "/META-INF/*.kotlin_module",
                 "/META-INF/com/android/build/grale/*.properties",
                 "/*.json",
-                "/*.properties"
+                "/*.properties",
+                "/META-INF/native/**",
+                "/META-INF/native-image/**",
+                "/META-INF/**/LICENSE*",
+                "/META-INF/**/NOTICE*",
+                "/META-INF/LICENSE*",
+                "/META-INF/NOTICE*",
+                "/META-INF/DEPENDENCIES",
+                "/META-INF/*.md",
+                "**/PublicSuffixDatabase.list"
             )
         }
     }
@@ -109,8 +132,12 @@ dependencies {
     implementation(project(":share"))
     implementation(project(":proxy"))
 
-    // baselineProfile(project(":baselineprofile"))
+    // Baseline profile generator module
+    baselineProfile(project(":baselineprofile"))
     implementation(libs.androidx.profileinstaller)
+
+    // Watches debug builds for leaked Activities/Fragments/Views and reports them.
+    debugImplementation(libs.leakcanary.android)
 }
 
 

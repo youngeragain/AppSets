@@ -1,13 +1,15 @@
 package xcj.app.main.qr
 
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Component
 
 @Component
-class MyCipherComponent {
-    companion object {
-        private const val base64WrappedSecretKey = "zTXu5jfOEbUWLtlI53X3xrLjBfL70dVXQjYuNlwEQX0="
-        private const val base64WrappedIv = "NBBfyzxe4qiWDvZvSAEtmw=="
-    }
+class MyCipherComponent(
+    @Value("\${appsets.cipher.aes-key-base64:zTXu5jfOEbUWLtlI53X3xrLjBfL70dVXQjYuNlwEQX0=}")
+    private val base64WrappedSecretKey: String,
+    @Value("\${appsets.cipher.aes-iv-base64:NBBfyzxe4qiWDvZvSAEtmw==}")
+    private val base64WrappedIv: String
+) {
 
     private val sCipherWrapper: ThreadLocal<CipherWrapper?> = ThreadLocal()
 

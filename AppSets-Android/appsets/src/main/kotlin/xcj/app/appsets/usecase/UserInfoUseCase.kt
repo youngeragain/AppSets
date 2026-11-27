@@ -14,8 +14,8 @@ import xcj.app.appsets.ui.model.page_state.UserProfilePageUIState
 import xcj.app.appsets.util.ktx.toastSuspend
 import xcj.app.compose_share.dynamic.ComposeLifecycleAware
 import xcj.app.starter.server.HttpRequestFail
-import xcj.app.starter.server.request
-import xcj.app.starter.server.requestRaw
+import xcj.app.appsets.server.request
+import xcj.app.appsets.server.requestRaw
 
 class UserInfoUseCase(
     private val userRepository: UserRepository,

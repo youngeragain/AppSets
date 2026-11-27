@@ -1,6 +1,12 @@
 package xcj.app.share.wlanp2p.common
 
 import android.content.Context
+import com.google.gson.Gson
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import xcj.app.share.base.DataContent
 import xcj.app.share.base.DataSendContent
 import xcj.app.share.base.DeviceAddress
 import xcj.app.share.base.DeviceIP
@@ -24,6 +30,8 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 class P2pOneThread(
     private val shareDevice: P2pShareDevice,
@@ -39,6 +47,11 @@ class P2pOneThread(
     companion object {
         private const val TAG = "P2pOneThread"
         const val SERVER_PORT = 10101
+        private const val CLOSE_MESSAGE_TIMEOUT_MS = 1500L
+        private const val RESUME_RESPONSE_TIMEOUT_MS = 3000L
+
+        // Resuming a tiny file costs a round trip and saves almost nothing.
+        private const val MIN_RESUME_SIZE_BYTES = 1024L * 1024
     }
 
     private val isServer: Boolean
@@ -50,59 +63,158 @@ class P2pOneThread(
     //if is client this will be Socket
     private var socket: Closeable? = null
 
-    private val clientRWThreadMap: MutableMap<P2pShareDevice, ClientRWThread> =
-        mutableMapOf()
+    /**
+     * Keyed by the peer address (immutable) instead of [P2pShareDevice]:
+     * the device name/address are updated in place when peers exchange names,
+     * so using them as keys used to break lookups and leaks entries.
+     */
+    private val clientRWThreadMap: ConcurrentHashMap<String, ClientRWThread> =
+        ConcurrentHashMap()
 
+    @Volatile
     private var socketClosed = true
+
+    private val closeGuard = AtomicBoolean(false)
+
+    private val gson = Gson()
+
+    private val transferStateStore = TransferStateStore()
+
+    private val pendingTransferResponses =
+        ConcurrentHashMap<String, CompletableDeferred<Long>>()
 
     override suspend fun writeContent(
         context: Context,
-        dataSendContent: DataSendContent
-    ) {
-        if(dataSendContent !is WlanP2pContent){
-            return
+        dataSendContent: DataSendContent,
+    ): Boolean {
+        if (dataSendContent !is WlanP2pContent) {
+            return false
         }
-        if (isServer) {
-            if (socketClosed) {
-                return
-            }
-            val wifiP2pDevice = dataSendContent.dstDevice
-            var clientRWThread: ClientRWThread? = null
-            for ((shareDevice, readWriteThread) in clientRWThreadMap) {
-                if (shareDevice.deviceName.rawName == wifiP2pDevice.deviceName.rawName) {
-                    clientRWThread = readWriteThread
-                    break
-                }
-            }
-            val writeThread = clientRWThread?.writeThread
-            PurpleLogger.current.d(
-                TAG,
-                """
-                    writeContent, mCurrent is Server
-                    clientReadWriteThreadMap:${clientRWThreadMap}
-                    forDevice:${dataSendContent.dstDevice}
-                    writeThread:$writeThread
-                """.trimIndent()
-            )
-            writeThread?.writeContent(context, dataSendContent)
+        if (socketClosed) {
+            PurpleLogger.current.d(TAG, "writeContent, socket closed, drop payload")
+            return false
+        }
+        val clientRWThread = if (isServer) {
+            findClientRWThread(dataSendContent.dstDevice)
         } else {
-            if (socketClosed) {
-                return
-            }
-            var clientRWThread: ClientRWThread? = null
-            clientRWThread = clientRWThreadMap.values.firstOrNull()
-            val writeThread = clientRWThread?.writeThread
+            clientRWThreadMap.values.firstOrNull()
+        }
+        val writeThread = clientRWThread?.writeThread
+        PurpleLogger.current.d(
+            TAG,
+            "writeContent, isServer:$isServer, forDevice:${dataSendContent.dstDevice}, " +
+                    "writeThread:$writeThread"
+        )
+        if (writeThread == null) {
             PurpleLogger.current.d(
                 TAG,
-                """
-                    writeContent, mCurrent is Client
-                    clientReadWriteThreadMap:${clientRWThreadMap}
-                    forDevice:${dataSendContent.dstDevice}
-                    writeThread:$writeThread
-                """.trimIndent()
+                "writeContent, no active connection for device:${dataSendContent.dstDevice}"
             )
-            writeThread?.writeContent(context, dataSendContent)
+            return false
         }
+        return withContext(Dispatchers.IO) {
+            try {
+                val frameVersion =
+                    if (clientRWThread.peerProtocolVersion >= FrameProtocol.PROTOCOL_VERSION) {
+                        FrameProtocol.PROTOCOL_VERSION
+                    } else {
+                        1
+                    }
+                val resumeKey = if (frameVersion >= 2) {
+                    computeResumeKey(
+                        context,
+                        shareDevice.deviceName.rawName,
+                        dataSendContent.content
+                    )
+                } else {
+                    null
+                }
+                val resumeOffset = if (resumeKey != null) {
+                    requestResumeOffset(clientRWThread, resumeKey, dataSendContent.content)
+                } else {
+                    0L
+                }
+                val queued = writeThread.writeContent(
+                    context,
+                    dataSendContent,
+                    frameVersion,
+                    resumeOffset,
+                    resumeKey
+                )
+                if (!queued) {
+                    return@withContext false
+                }
+                // Keep transfers ordered and avoid holding one file descriptor
+                // per pending payload: the caller waits for this one to finish.
+                writeThread.awaitIdle()
+            } catch (e: Exception) {
+                PurpleLogger.current.d(TAG, "writeContent exception:${e.message}")
+                false
+            }
+        }
+    }
+
+    private suspend fun requestResumeOffset(
+        connection: ClientRWThread,
+        key: String,
+        content: DataContent,
+    ): Long {
+        val totalLength = when (content) {
+            is DataContent.FileContent -> content.file.length()
+            is DataContent.UriContent -> content.androidUriFile?.size ?: 0L
+            else -> 0L
+        }
+        if (totalLength < MIN_RESUME_SIZE_BYTES) {
+            return 0L
+        }
+        val name = when (content) {
+            is DataContent.FileContent -> content.file.name
+            is DataContent.UriContent ->
+                content.androidUriFile?.displayName ?: content.uri.toString()
+
+            else -> ""
+        }
+        val deferred = CompletableDeferred<Long>()
+        pendingTransferResponses[key] = deferred
+        val request = TransferRequest(key = key, name = name, size = totalLength)
+        connection.writeThread.writeShareSystemMessage(
+            ContentType.APPSETS_SHARE_SYSTEM_TRANSFER_REQUEST,
+            gson.toJson(request),
+            uuid = "tr-req-$key"
+        )
+        val offset = withTimeoutOrNull(RESUME_RESPONSE_TIMEOUT_MS) { deferred.await() }
+        pendingTransferResponses.remove(key)
+        return (offset ?: 0L).coerceIn(0L, totalLength)
+    }
+
+    internal fun onTransferRequest(readThread: ReadThread, request: TransferRequest) {
+        val connection = clientRWThreadMap.values.firstOrNull {
+            it.readThread == readThread
+        } ?: return
+        val offset = transferStateStore.findOffset(
+            key = request.key,
+            name = request.name,
+            totalLength = request.size
+        )
+        val response = TransferResponse(key = request.key, offset = offset)
+        PurpleLogger.current.d(
+            TAG,
+            "onTransferRequest, key:${request.key}, name:${request.name}, offset:$offset"
+        )
+        connection.writeThread.writeShareSystemMessage(
+            ContentType.APPSETS_SHARE_SYSTEM_TRANSFER_RESPONSE,
+            gson.toJson(response),
+            uuid = "tr-resp-${request.key}",
+            urgent = true
+        )
+    }
+
+    internal fun onTransferResponse(response: TransferResponse) {
+        PurpleLogger.current.d(
+            TAG,
+            "onTransferResponse, key:${response.key}, offset:${response.offset}"
+        )
+        pendingTransferResponses[response.key]?.complete(response.offset)
     }
 
     override fun run() {
@@ -133,10 +245,14 @@ class P2pOneThread(
     }
 
     private fun runAsServer() {
+        var serverSocket: ServerSocket? = null
         try {
-            socketClosed = false
-            val serverSocket = ServerSocket(port)
+            serverSocket = ServerSocket(port)
+            runCatching {
+                serverSocket.receiveBufferSize = 512 * 1024
+            }
             this.socket = serverSocket
+            socketClosed = false
             PurpleLogger.current.d(TAG, "runAsServer, socket opened")
             while (!socketClosed) {
                 PurpleLogger.current.d(TAG, "runAsServer accept waiting...")
@@ -146,14 +262,16 @@ class P2pOneThread(
                 PurpleLogger.current.d(TAG, "runAsServer accept one, handle clientSocket done")
             }
         } catch (e: IOException) {
-            e.printStackTrace()
-            PurpleLogger.current.d(TAG, "runAsServer, exception:${e.message}")
-            socketExceptionListener?.onException(TAG, e)
-            logicEstablishListener?.onEstablishResult(false)
-            PurpleLogger.current.d(TAG, e.message ?: "")
+            if (socketClosed) {
+                PurpleLogger.current.d(TAG, "runAsServer, closed")
+            } else {
+                PurpleLogger.current.d(TAG, "runAsServer, exception:${e.message}")
+                socketExceptionListener?.onException(TAG, e)
+                logicEstablishListener?.onEstablishResult(false)
+            }
             socketClosed = true
         } finally {
-
+            runCatching { serverSocket?.close() }
         }
     }
 
@@ -166,22 +284,55 @@ class P2pOneThread(
                 TAG,
                 "setupSocketStream, start, clientSocket:${clientSocket}"
             )
+            // Larger TCP buffers and no Nagle delay: frames are written in
+            // 64KB chunks and control messages should not wait for coalescing.
+            runCatching {
+                clientSocket.tcpNoDelay = true
+                clientSocket.sendBufferSize = maxOf(
+                    clientSocket.sendBufferSize,
+                    512 * 1024
+                )
+                clientSocket.receiveBufferSize = maxOf(
+                    clientSocket.receiveBufferSize,
+                    512 * 1024
+                )
+            }
             val clientHostAddressIp4 = clientSocket.inetAddress.hostAddress
             if (clientHostAddressIp4.isNullOrEmpty()) {
                 PurpleLogger.current.d(
                     TAG,
                     "setupSocketStream, clientHostAddressIp4 isNullOrEmpty, return"
                 )
+                runCatching { clientSocket.close() }
                 return
             }
+            val key = connectionKey(clientSocket)
+            var connectionRef: ClientRWThread? = null
+
+            // A failed client connection means the whole share session is gone;
+            // on the server one peer dropping must not tear down the others.
+            fun notifyConnectionFailure(type: String, exception: Exception) {
+                if (!isServer && !socketClosed && connectionRef?.active == true) {
+                    socketExceptionListener?.onException(type, exception)
+                }
+            }
+
             val dataHandleExceptionListenerForRead = object : DataHandleExceptionListener {
                 override fun onException(type: String, exception: Exception) {
-
+                    PurpleLogger.current.d(
+                        TAG,
+                        "read exception[$type]:${exception.message}"
+                    )
+                    notifyConnectionFailure(type, exception)
                 }
             }
             val dataHandleExceptionListenerForWrite = object : DataHandleExceptionListener {
                 override fun onException(type: String, exception: Exception) {
-
+                    PurpleLogger.current.d(
+                        TAG,
+                        "write exception[$type]:${exception.message}"
+                    )
+                    notifyConnectionFailure(type, exception)
                 }
             }
             val readThread = ReadThread(
@@ -199,17 +350,28 @@ class P2pOneThread(
                 dataHandleExceptionListenerForWrite
             )
 
-            val clientRWThread = ClientRWThread(readThread, writeThread)
-            if (isServer) {
-                val deviceIPS = listOf(DeviceIP(ip = clientSocket.inetAddress.hostAddress ?: ""))
-                val deviceAddress = DeviceAddress(ips = deviceIPS)
-                val mockShareDeviceForClient = P2pShareDevice(
+            val deviceForConnection = if (isServer) {
+                val deviceIPS = listOf(DeviceIP(ip = clientHostAddressIp4))
+                P2pShareDevice(
                     deviceName = DeviceName.NONE,
-                    deviceAddress = deviceAddress
+                    deviceAddress = DeviceAddress(ips = deviceIPS)
                 )
-                clientRWThreadMap[mockShareDeviceForClient] = clientRWThread
             } else {
-                clientRWThreadMap[currentDeviceShareDevice] = clientRWThread
+                currentDeviceShareDevice
+            }
+            val clientRWThread = ClientRWThread(
+                key = key,
+                shareDevice = deviceForConnection,
+                socket = clientSocket,
+                readThread = readThread,
+                writeThread = writeThread
+            )
+            connectionRef = clientRWThread
+            val previous = clientRWThreadMap.put(key, clientRWThread)
+            if (previous != null) {
+                // A reconnecting peer reuses the same address: stop the stale
+                // connection before serving the new one.
+                closeClientRWThread(previous, notifyPeer = false)
             }
 
             readThread.start()
@@ -228,46 +390,59 @@ class P2pOneThread(
             PurpleLogger.current.d(TAG, "setupSocketStream, done")
         } catch (e: Exception) {
             PurpleLogger.current.d(TAG, "setupSocketStream, exception:${e.message}")
-            socketExceptionListener?.onException(TAG, e)
-            logicEstablishListener?.onEstablishResult(false)
+            runCatching { clientSocket.close() }
+            if (!isServer) {
+                // On the server a single broken client must not mark the whole
+                // share session as disconnected.
+                socketExceptionListener?.onException(TAG, e)
+                logicEstablishListener?.onEstablishResult(false)
+            }
         }
+    }
+
+    private fun connectionKey(clientSocket: Socket): String {
+        val address = clientSocket.inetAddress.hostAddress ?: ""
+        return if (isServer) "client:$address" else "server"
     }
 
     fun hasClosed(): Boolean {
         return socketClosed
     }
 
+    /** Highest protocol version announced by any connected peer. */
+    fun currentPeerProtocolVersion(): Int {
+        return clientRWThreadMap.values.maxOfOrNull { it.peerProtocolVersion } ?: 0
+    }
+
     fun close(shareDevice: P2pShareDevice? = null) {
+        // Closing flushes a best-effort close message, so never block the
+        // caller (usually the UI thread) while the socket drains.
         if (shareDevice != null) {
-            closeServerClientThreadForDevice(shareDevice)
+            Thread(
+                { closeServerClientThreadForDevice(shareDevice) },
+                "p2p-close-client"
+            ).start()
         } else {
-            closeThreads()
+            Thread({ closeThreads() }, "p2p-close-all").start()
         }
     }
 
     private fun closeThreads() {
+        if (!closeGuard.compareAndSet(false, true)) {
+            return
+        }
         try {
-            if (isServer) {
-                clientRWThreadMap.values.forEach { clientRWThread ->
-                    val contentType = ContentType.APPSETS_SHARE_SYSTEM
-                    val contentMessage = ShareSystem.SHARE_SYSTEM_CLOSE
-                    clientRWThread.writeThread.writeShareSystemMessage(contentType, contentMessage)
-                }
-            }
-            clientRWThreadMap.values.forEach {
-                it.readThread.setExit(true)
-                it.writeThread.setClosed(true)
-            }
-            clientRWThreadMap.clear()
             socketClosed = true
-        } catch (e: Exception) {
-            PurpleLogger.current.d(TAG, "closeThreads, exception:${e.message}")
-        } finally {
-            try {
-                socket?.close()
-            } catch (e: Exception) {
-                PurpleLogger.current.d(TAG, "closeThreads, exception:${e.message}")
+            val connections = clientRWThreadMap.values.toList()
+            clientRWThreadMap.clear()
+            connections.forEach { connection ->
+                closeClientRWThread(connection, notifyPeer = isServer)
             }
+        } finally {
+            runCatching { socket?.close() }
+                .onFailure {
+                    PurpleLogger.current.d(TAG, "closeThreads, exception:${it.message}")
+                }
         }
     }
 
@@ -276,100 +451,71 @@ class P2pOneThread(
             TAG,
             "closeServerClientThreadForDevice, shareDevice:$shareDevice"
         )
-        try {
-            var clientRWThread: ClientRWThread? = null
-            var shareDeviceToRemove: ShareDevice? = null
-            for ((shareDeviceN, readWriteThread) in clientRWThreadMap) {
-                if (shareDeviceN.deviceName.rawName == shareDevice.deviceName.rawName) {
-                    clientRWThread = readWriteThread
-                    shareDeviceToRemove = shareDeviceN
-                    break
-                }
+        val connection = findClientRWThread(shareDevice) ?: return
+        clientRWThreadMap.remove(connection.key)
+        closeClientRWThread(connection, notifyPeer = true)
+    }
+
+    private fun closeClientRWThread(connection: ClientRWThread, notifyPeer: Boolean) {
+        PurpleLogger.current.d(
+            TAG,
+            "closeClientRWThread, key:${connection.key}, notifyPeer:$notifyPeer"
+        )
+        if (notifyPeer) {
+            // Wait for the close message so it is actually flushed before the
+            // socket goes away (it used to be queued and then dropped).
+            runCatching {
+                connection.writeThread.writeShareSystemMessageAndAwait(
+                    ContentType.APPSETS_SHARE_SYSTEM,
+                    ShareSystem.SHARE_SYSTEM_CLOSE,
+                    uuid = "system-close-${connection.key}",
+                    timeoutMs = CLOSE_MESSAGE_TIMEOUT_MS
+                )
+            }.onFailure {
+                PurpleLogger.current.d(
+                    TAG,
+                    "closeClientRWThread, close message exception:${it.message}"
+                )
             }
-            PurpleLogger.current.d(
-                TAG,
-                """
-                    closeServerClientThreadForDevice
-                     shareDeviceToRemove:$shareDeviceToRemove
-                     deviceAddress:${shareDeviceToRemove?.deviceAddress}
-                     writeThread:${clientRWThread?.writeThread}
-                     readThread:${clientRWThread?.readThread}
-                """.trimIndent()
-            )
-            if (clientRWThread != null) {
-                val contentType = ContentType.APPSETS_SHARE_SYSTEM
-                val contentMessage = ShareSystem.SHARE_SYSTEM_CLOSE
-                clientRWThread.writeThread.writeShareSystemMessage(contentType, contentMessage)
-                clientRWThread.writeThread.setClosed(true)
-                clientRWThread.readThread.setExit(true)
-                if (shareDeviceToRemove != null) {
-                    clientRWThreadMap.remove(shareDeviceToRemove)
-                }
-            }
-        } catch (e: Exception) {
-            PurpleLogger.current.d(TAG, "closeServerClientThreadForDevice, exception:${e.message}")
         }
+        connection.active = false
+        connection.readThread.setExit(true)
+        connection.writeThread.setClosed(true)
+        // Closing the peer socket also unblocks a read that is waiting for
+        // data; otherwise a closed connection leaked its read thread.
+        runCatching { connection.socket.close() }
     }
 
     fun updateClientNameForShareDevice(
         readThread: ReadThread,
         deviceNameAddress: DeviceNameAddress
     ) {
-        PurpleLogger.current.d(
-            TAG,
-            """
-                ---------------------------------------------
-                updateClientNameForShareDevice step1
-                upComingDeviceNameAddress:${deviceNameAddress},
-                readThread:$readThread,
-                clientReadWriteThreadMap:${clientRWThreadMap}
-            """.trimIndent()
-        )
         val deviceName = deviceNameAddress.deviceName
         val deviceAddress = deviceNameAddress.deviceAddress
         if (deviceName.rawName.isEmpty()) {
             return
         }
-        for ((shareDeviceN, readWriteThread) in clientRWThreadMap) {
-            if (readWriteThread.readThread == readThread
-                && shareDeviceN.deviceAddress.ip4 == deviceAddress.ip4
-            ) {
-                PurpleLogger.current.d(
-                    TAG,
-                    """
-                 ---------------------------------------------
-                updateClientNameForShareDevice step1.5
-                upComingDeviceNameAddress:${deviceNameAddress},
-                replace shareDeviceN.deviceName and shareDeviceN.deviceAddress
-            """.trimIndent()
-                )
-                shareDeviceN.deviceName = deviceName
-                shareDeviceN.deviceAddress = deviceAddress
-                break
-            }
+        val connection = clientRWThreadMap.values.firstOrNull {
+            it.readThread == readThread && it.shareDevice.deviceAddress.ip4 == deviceAddress.ip4
+        }
+        if (connection != null) {
+            connection.shareDevice.deviceName = deviceName
+            connection.shareDevice.deviceAddress = deviceAddress
+            connection.peerProtocolVersion = maxOf(
+                connection.peerProtocolVersion,
+                deviceNameAddress.protocolVersion
+            )
+        } else {
+            PurpleLogger.current.d(
+                TAG,
+                "updateClientNameForShareDevice, connection not found for $deviceNameAddress"
+            )
         }
         PurpleLogger.current.d(
             TAG,
-            """
-                 ---------------------------------------------
-                updateClientNameForShareDevice step2
-                 upComingDeviceNameAddress:${deviceNameAddress},
-                readThread:$readThread,
-                clientReadWriteThreadMap:${clientRWThreadMap}
-            """.trimIndent()
+            "updateClientNameForShareDevice, connections:${clientRWThreadMap.values.map { it.key }}"
         )
         notifyClientsDeviceNameExchanged(deviceName)
-
-        PurpleLogger.current.d(
-            TAG,
-            """
-                 ---------------------------------------------
-                updateClientNameForShareDevice step3
-                upComingDeviceNameAddress:${deviceNameAddress},
-                readThread:$readThread,
-                clientReadWriteThreadMap:${clientRWThreadMap}
-            """.trimIndent()
-        )
     }
 
     private fun notifyClientsDeviceNameExchanged(deviceName: DeviceName) {
@@ -381,7 +527,6 @@ class P2pOneThread(
         readThread: ReadThread,
         deviceNameAddress: DeviceNameAddress
     ) {
-
         val writeThread = findWriteThread(readThread)
         PurpleLogger.current.d(
             TAG, """
@@ -421,22 +566,34 @@ class P2pOneThread(
         )
     }
 
-
-    private fun findWriteThread(readThread: ReadThread): WriteThread? {
-        for ((_, readWriteThread) in clientRWThreadMap) {
-            if (readWriteThread.readThread == readThread) {
-                return readWriteThread.writeThread
-            }
+    private fun findClientRWThread(device: P2pShareDevice?): ClientRWThread? {
+        if (device == null) {
+            return null
+        }
+        val rawName = device.deviceName.rawName
+        if (rawName.isNotEmpty()) {
+            clientRWThreadMap.values.firstOrNull {
+                it.shareDevice.deviceName.rawName == rawName
+            }?.let { return it }
+        }
+        val ip4 = device.deviceAddress.ip4
+        if (!ip4.isNullOrEmpty()) {
+            clientRWThreadMap.values.firstOrNull {
+                it.shareDevice.deviceAddress.ip4 == ip4
+            }?.let { return it }
         }
         return null
     }
 
+    private fun findWriteThread(readThread: ReadThread): WriteThread? {
+        return clientRWThreadMap.values.firstOrNull {
+            it.readThread == readThread
+        }?.writeThread
+    }
+
     private fun findReadThread(writeThread: WriteThread): ReadThread? {
-        for ((_, readWriteThread) in clientRWThreadMap) {
-            if (readWriteThread.writeThread == writeThread) {
-                return readWriteThread.readThread
-            }
-        }
-        return null
+        return clientRWThreadMap.values.firstOrNull {
+            it.writeThread == writeThread
+        }?.readThread
     }
 }

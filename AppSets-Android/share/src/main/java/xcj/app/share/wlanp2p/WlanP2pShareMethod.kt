@@ -40,6 +40,7 @@ import xcj.app.share.wlanp2p.base.LogicEstablishListener
 import xcj.app.share.wlanp2p.base.P2pShareDevice
 import xcj.app.share.wlanp2p.base.WlanP2pContent
 import xcj.app.share.wlanp2p.common.P2pOneThread
+import xcj.app.share.wlanp2p.common.TransferStateStore
 import xcj.app.share.wlanp2p.common.WlanP2pBroadCastReceiver
 import xcj.app.share.wlanp2p.common.WlanP2pEnableInfo
 import xcj.app.starter.android.util.PurpleLogger
@@ -103,6 +104,7 @@ class WlanP2pShareMethod : ShareMethod(), ContentReceivedListener {
     }
 
     override fun open() {
+        runCatching { TransferStateStore().cleanupExpired() }
         initP2pManager()
     }
 
@@ -286,20 +288,113 @@ class WlanP2pShareMethod : ShareMethod(), ContentReceivedListener {
 
     override fun send(shareDevices: List<ShareDevice>) {
         PurpleLogger.current.d(TAG, "send")
-        val sendContentList = viewModel.pendingSendContentList
+        val sendContentList = viewModel.pendingSendContentList.toList()
         if (sendContentList.isEmpty()) {
             PurpleLogger.current.d(TAG, "send, sendContentList is empty, return")
             return
         }
-        shareDevices.filterIsInstance<P2pShareDevice>().forEach { shareDevice ->
-            sendContentList.forEach { dataContent ->
-                val dataSendContent =
-                    WlanP2pContent(shareDevice, dataContent)
-                activity.lifecycleScope.launch {
-                    p2pOneThread?.writeContent(activity, dataSendContent)
+        val targetDevices = shareDevices.filterIsInstance<P2pShareDevice>()
+        if (targetDevices.isEmpty()) {
+            PurpleLogger.current.d(TAG, "send, no p2p device, return")
+            return
+        }
+        val currentThread = this.p2pOneThread
+        if (currentThread == null || currentThread.hasClosed()) {
+            PurpleLogger.current.d(TAG, "send, p2p connection is not established")
+            Toast.makeText(
+                activity,
+                activity.getString(xcj.app.share.R.string.connect_failed),
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        targetDevices.forEach { shareDevice ->
+            activity.lifecycleScope.launch {
+                // Send one payload at a time per device: the writer keeps its
+                // own FIFO, and awaiting each payload keeps the order, bounds
+                // the number of open file descriptors and lets us report a
+                // failed transfer instead of silently dropping it.
+                val failedContent = sendContentToDevice(shareDevice, sendContentList)
+                if (failedContent != null) {
+                    PurpleLogger.current.d(
+                        TAG,
+                        "send, failed content:${failedContent.name}"
+                    )
+                    viewModel.clearSendProgress(failedContent.id)
+                    Toast.makeText(
+                        activity,
+                        activity.getString(xcj.app.share.R.string.send_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
+    }
+
+    /**
+     * Sends [sendContentList] to one device in order. If the socket drops, a
+     * client tries to re-establish the logical connection once and retries the
+     * failed item; already transferred bytes are resumed by protocol v2.
+     */
+    private suspend fun sendContentToDevice(
+        shareDevice: P2pShareDevice,
+        sendContentList: List<DataContent>,
+    ): DataContent? {
+        var thread = p2pOneThread
+        var reconnected = false
+        for (dataContent in sendContentList) {
+            while (true) {
+                val writer = thread
+                val sent = writer != null &&
+                        !writer.hasClosed() &&
+                        writer.writeContent(
+                            activity,
+                            WlanP2pContent(shareDevice, dataContent)
+                        )
+                if (sent) {
+                    break
+                }
+                if (reconnected) {
+                    return dataContent
+                }
+                reconnected = true
+                if (!reconnectForRetry()) {
+                    return dataContent
+                }
+                thread = p2pOneThread
+            }
+        }
+        return null
+    }
+
+    private suspend fun reconnectForRetry(): Boolean {
+        // Recreating the group-owner/server thread would drop every other
+        // client. Only the client side can safely re-run logic connect.
+        if (isGroupOwner) {
+            return false
+        }
+        val p2pInfo = wifiP2pInfo ?: return false
+        if (!p2pInfo.groupFormed) {
+            return false
+        }
+        PurpleLogger.current.d(TAG, "reconnectForRetry, recreating client connection")
+        closeThread()
+        updateLogicConnectEstablishedState(false)
+        delay(300)
+        doLogicConnect()
+        val deadline = System.currentTimeMillis() + 6000
+        while (System.currentTimeMillis() < deadline) {
+            val current = p2pOneThread
+            if (logicConnectEstablishedState.value &&
+                current != null &&
+                !current.hasClosed()
+            ) {
+                return true
+            }
+            delay(100)
+        }
+        PurpleLogger.current.d(TAG, "reconnectForRetry, timeout")
+        return false
     }
 
     fun handleConnectionInfo(p2pInfo: WifiP2pInfo) {
@@ -390,6 +485,12 @@ class WlanP2pShareMethod : ShareMethod(), ContentReceivedListener {
         )
         this.p2pOneThread = aNewP2pOneThread
         aNewP2pOneThread.start()
+    }
+
+    override fun onContentReceiveStarted(content: Any) {
+        if (content is DataContent.FileContent) {
+            viewModel.onContentReceiveStarted(content)
+        }
     }
 
     override fun onContentReceived(content: Any) {

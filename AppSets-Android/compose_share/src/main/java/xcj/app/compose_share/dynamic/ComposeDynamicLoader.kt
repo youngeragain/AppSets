@@ -19,6 +19,7 @@ abstract class ComposeDynamicLoader(
 
     }
 
+    @Suppress("UNCHECKED_CAST")
     fun loadByClassName(
         methodsContainer: MutableList<ComposeMethodsWrapper>,
         hostKey: String?,

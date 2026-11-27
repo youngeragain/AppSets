@@ -1,6 +1,7 @@
 package xcj.app.appsets.server.model
 
 import android.os.Parcelable
+import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 import xcj.app.appsets.im.Bio
 
@@ -23,14 +24,18 @@ data class Application(
     val isMock: Boolean = false
 ) : Bio {
 
+    @IgnoredOnParcel
     override val bioId: String
         get() = "$BIO_ID_PREFIX${appId}"
 
+    @IgnoredOnParcel
     override val bioName: String?
         get() = name
 
+    @IgnoredOnParcel
     override var bioUrl: Any? = null
 
+    @IgnoredOnParcel
     var currentVisiblePlatformPosition: Int = -1
 
     fun platformVersionDownloadInfos(platformName: String?): List<DownloadInfo> {

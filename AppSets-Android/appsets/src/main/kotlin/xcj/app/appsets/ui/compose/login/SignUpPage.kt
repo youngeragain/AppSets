@@ -2,12 +2,13 @@ package xcj.app.appsets.ui.compose.login
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,13 +23,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -36,6 +40,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,6 +56,8 @@ import xcj.app.appsets.ui.compose.LocalUseCaseOfSystem
 import xcj.app.appsets.ui.compose.content_selection.ContentSelectionResult
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
+import xcj.app.appsets.ui.compose.custom_component.WaitingOverlay
+import xcj.app.appsets.ui.compose.custom_component.waitingBlur
 import xcj.app.appsets.ui.compose.custom_component.preview_tooling.DesignPreviewCompositionLocalProvider
 import xcj.app.appsets.ui.compose.theme.ExtraLarge2
 import xcj.app.appsets.ui.model.UserInfoForCreate
@@ -111,8 +118,16 @@ fun SignUpPage(
         }
     }
 
+    val isSigningUp =
+        signUpPageUIState is SignUpPageUIState.SignUpping ||
+                signUpPageUIState is SignUpPageUIState.SignUpPageFailed
+    var showOptionalFields by remember { mutableStateOf(false) }
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopStart) {
-        VerticalOverscrollBox(modifier = Modifier.widthIn(max = TextFieldDefaults.MinWidth * 2)) {
+        VerticalOverscrollBox(
+            modifier = Modifier
+                .widthIn(max = TextFieldDefaults.MinWidth * 2)
+                .waitingBlur(isSigningUp)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -287,189 +302,228 @@ fun SignUpPage(
                         })
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    Text(
-                        text = stringResource(xcj.app.appsets.R.string.label),
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        fontWeight = FontWeight.Bold
-                    )
-                    DesignTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = userInfoForCreate.userTags.value,
-                        onValueChange = {
-                            userInfoForCreate.userTags.value = it
-                        },
-                        placeholder = {
-                            Text(
-                                text = stringResource(xcj.app.appsets.R.string.personal_label_placeholder),
-                                fontSize = 12.sp
-                            )
-                        })
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(xcj.app.appsets.R.string.sex),
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        fontWeight = FontWeight.Bold
-
-                    )
-                    DesignTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = userInfoForCreate.userSex.value,
-                        onValueChange = {
-                            userInfoForCreate.userSex.value = it
-                        },
-                        placeholder = {
-                            Text(
-                                text = stringResource(xcj.app.appsets.R.string.sex_placeholder),
-                                fontSize = 12.sp
-                            )
-                        })
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(xcj.app.appsets.R.string.age),
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        fontWeight = FontWeight.Bold
-                    )
-                    DesignTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = userInfoForCreate.userAge.value,
-                        onValueChange = {
-                            val toIntOrNull = it.toIntOrNull()
-                            val userAgeFiltered = if (toIntOrNull != null) {
-                                if (toIntOrNull > 150) {
-                                    "150"
-                                } else {
-                                    toIntOrNull.toString()
-                                }
-                            } else {
-                                ""
-                            }
-                            userInfoForCreate.userAge.value = userAgeFiltered
-                        },
-                        placeholder = {
-                            Text(
-                                text = stringResource(id = xcj.app.appsets.R.string.age),
-                                fontSize = 12.sp
-                            )
-                        },
-                        keyboardOptions = KeyboardOptions.Default.copy(keyboardType = KeyboardType.Number)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(xcj.app.appsets.R.string.phone),
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        fontWeight = FontWeight.Bold
-                    )
-                    DesignTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = userInfoForCreate.userPhone.value,
-                        onValueChange = {
-                            val userPhoneFiltered = it.toIntOrNull()?.toString() ?: ""
-                            userInfoForCreate.userPhone.value = userPhoneFiltered
-                        },
-                        placeholder = {
-                            Text(
-                                text = stringResource(xcj.app.appsets.R.string.phone_number),
-                                fontSize = 12.sp
-                            )
-                        },
-                        keyboardOptions = KeyboardOptions.Default.copy(keyboardType = KeyboardType.Phone)
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(xcj.app.appsets.R.string.email),
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        fontWeight = FontWeight.Bold
-
-                    )
-                    DesignTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = userInfoForCreate.userEmail.value,
-                        onValueChange = {
-                            userInfoForCreate.userEmail.value = it
-                        },
-                        placeholder = {
-                            Text(
-                                text = stringResource(xcj.app.appsets.R.string.email_address),
-                                fontSize = 12.sp
-                            )
-                        },
-                        keyboardOptions = KeyboardOptions.Default.copy(
-                            keyboardType = KeyboardType.Email,
-                            autoCorrectEnabled = true
+                    TextButton(
+                        onClick = { showOptionalFields = !showOptionalFields },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(xcj.app.appsets.R.string.area),
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        fontWeight = FontWeight.Bold
-                    )
-                    DesignTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = userInfoForCreate.userArea.value,
-                        onValueChange = {
-                            userInfoForCreate.userArea.value = it
-                        },
-                        placeholder = {
-                            Text(
-                                text = stringResource(id = xcj.app.appsets.R.string.area),
-                                fontSize = 12.sp
+                    ) {
+                        Icon(
+                            modifier = Modifier.size(18.dp),
+                            painter = painterResource(
+                                if (showOptionalFields) {
+                                    xcj.app.compose_share.R.drawable.ic_keyboard_arrow_up_24
+                                } else {
+                                    xcj.app.compose_share.R.drawable.ic_round_add_24
+                                }
+                            ),
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(
+                                if (showOptionalFields) {
+                                    xcj.app.appsets.R.string.hide
+                                } else {
+                                    xcj.app.appsets.R.string.more_information
+                                }
                             )
-                        })
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(xcj.app.appsets.R.string.address),
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        fontWeight = FontWeight.Bold
-                    )
-                    DesignTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = userInfoForCreate.userAddress.value,
-                        onValueChange = {
-                            userInfoForCreate.userAddress.value = it
-                        },
-                        placeholder = {
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = showOptionalFields,
+                        enter = fadeIn(animationSpec = tween(180)) +
+                                expandVertically(animationSpec = tween(240)),
+                        exit = fadeOut(animationSpec = tween(120)) +
+                                shrinkVertically(animationSpec = tween(200))
+                    ) {
+                        Column {
                             Text(
-                                text = stringResource(id = xcj.app.appsets.R.string.address),
-                                fontSize = 12.sp
+                                text = stringResource(xcj.app.appsets.R.string.label),
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                fontWeight = FontWeight.Bold
                             )
-                        })
-                    Spacer(modifier = Modifier.height(8.dp))
+                            DesignTextField(
+                                modifier = Modifier.fillMaxWidth(),
+                                value = userInfoForCreate.userTags.value,
+                                onValueChange = {
+                                    userInfoForCreate.userTags.value = it
+                                },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(xcj.app.appsets.R.string.personal_label_placeholder),
+                                        fontSize = 12.sp
+                                    )
+                                })
+                            Spacer(modifier = Modifier.height(8.dp))
 
-                    Text(
-                        text = stringResource(id = xcj.app.appsets.R.string.website),
-                        modifier = Modifier.padding(vertical = 10.dp),
-                        fontWeight = FontWeight.Bold
-                    )
-                    DesignTextField(
-                        modifier = Modifier.fillMaxWidth(),
-                        value = userInfoForCreate.userWebsite.value,
-                        onValueChange = {
-                            val userWebsiteFiltered = if (it.length > 100) {
-                                it.substring(0, 100)
-                            } else {
-                                it
-                            }
-                            userInfoForCreate.userWebsite.value = userWebsiteFiltered
-                        },
-                        placeholder = {
+                            Text(
+                                text = stringResource(xcj.app.appsets.R.string.sex),
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                fontWeight = FontWeight.Bold
+
+                            )
+                            DesignTextField(
+                                modifier = Modifier.fillMaxWidth(),
+                                value = userInfoForCreate.userSex.value,
+                                onValueChange = {
+                                    userInfoForCreate.userSex.value = it
+                                },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(xcj.app.appsets.R.string.sex_placeholder),
+                                        fontSize = 12.sp
+                                    )
+                                })
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = stringResource(xcj.app.appsets.R.string.age),
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                fontWeight = FontWeight.Bold
+                            )
+                            DesignTextField(
+                                modifier = Modifier.fillMaxWidth(),
+                                value = userInfoForCreate.userAge.value,
+                                onValueChange = {
+                                    val toIntOrNull = it.toIntOrNull()
+                                    val userAgeFiltered = if (toIntOrNull != null) {
+                                        if (toIntOrNull > 150) {
+                                            "150"
+                                        } else {
+                                            toIntOrNull.toString()
+                                        }
+                                    } else {
+                                        ""
+                                    }
+                                    userInfoForCreate.userAge.value = userAgeFiltered
+                                },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(id = xcj.app.appsets.R.string.age),
+                                        fontSize = 12.sp
+                                    )
+                                },
+                                keyboardOptions = KeyboardOptions.Default.copy(keyboardType = KeyboardType.Number)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = stringResource(xcj.app.appsets.R.string.phone),
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                fontWeight = FontWeight.Bold
+                            )
+                            DesignTextField(
+                                modifier = Modifier.fillMaxWidth(),
+                                value = userInfoForCreate.userPhone.value,
+                                onValueChange = {
+                                    val userPhoneFiltered = it.toIntOrNull()?.toString() ?: ""
+                                    userInfoForCreate.userPhone.value = userPhoneFiltered
+                                },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(xcj.app.appsets.R.string.phone_number),
+                                        fontSize = 12.sp
+                                    )
+                                },
+                                keyboardOptions = KeyboardOptions.Default.copy(keyboardType = KeyboardType.Phone)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = stringResource(xcj.app.appsets.R.string.email),
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                fontWeight = FontWeight.Bold
+
+                            )
+                            DesignTextField(
+                                modifier = Modifier.fillMaxWidth(),
+                                value = userInfoForCreate.userEmail.value,
+                                onValueChange = {
+                                    userInfoForCreate.userEmail.value = it
+                                },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(xcj.app.appsets.R.string.email_address),
+                                        fontSize = 12.sp
+                                    )
+                                },
+                                keyboardOptions = KeyboardOptions.Default.copy(
+                                    keyboardType = KeyboardType.Email,
+                                    autoCorrectEnabled = true
+                                )
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = stringResource(xcj.app.appsets.R.string.area),
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                fontWeight = FontWeight.Bold
+                            )
+                            DesignTextField(
+                                modifier = Modifier.fillMaxWidth(),
+                                value = userInfoForCreate.userArea.value,
+                                onValueChange = {
+                                    userInfoForCreate.userArea.value = it
+                                },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(id = xcj.app.appsets.R.string.area),
+                                        fontSize = 12.sp
+                                    )
+                                })
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Text(
+                                text = stringResource(xcj.app.appsets.R.string.address),
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                fontWeight = FontWeight.Bold
+                            )
+                            DesignTextField(
+                                modifier = Modifier.fillMaxWidth(),
+                                value = userInfoForCreate.userAddress.value,
+                                onValueChange = {
+                                    userInfoForCreate.userAddress.value = it
+                                },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(id = xcj.app.appsets.R.string.address),
+                                        fontSize = 12.sp
+                                    )
+                                })
+                            Spacer(modifier = Modifier.height(8.dp))
+
                             Text(
                                 text = stringResource(id = xcj.app.appsets.R.string.website),
-                                fontSize = 12.sp
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                fontWeight = FontWeight.Bold
                             )
-                        },
+                            DesignTextField(
+                                modifier = Modifier.fillMaxWidth(),
+                                value = userInfoForCreate.userWebsite.value,
+                                onValueChange = {
+                                    val userWebsiteFiltered = if (it.length > 100) {
+                                        it.substring(0, 100)
+                                    } else {
+                                        it
+                                    }
+                                    userInfoForCreate.userWebsite.value = userWebsiteFiltered
+                                },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(id = xcj.app.appsets.R.string.website),
+                                        fontSize = 12.sp
+                                    )
+                                },
 
-                        keyboardOptions = KeyboardOptions.Default.copy(
-                            keyboardType = KeyboardType.Uri,
-                            autoCorrectEnabled = true
-                        )
-                    )
+                                keyboardOptions = KeyboardOptions.Default.copy(
+                                    keyboardType = KeyboardType.Uri,
+                                    autoCorrectEnabled = true
+                                )
+                            )
+
+                        }
+                    }
                     Spacer(modifier = Modifier.height(150.dp))
                 }
             }
@@ -483,9 +537,9 @@ fun SignUpPage(
                     onConfirmClick(userInfoForCreate)
                 }
             )
-
-            SignUpIndicator(signUpPageUIState = signUpPageUIState)
         }
+
+        SignUpIndicator(signUpPageUIState = signUpPageUIState)
     }
 }
 
@@ -493,50 +547,11 @@ fun SignUpPage(
 private fun SignUpIndicator(signUpPageUIState: SignUpPageUIState) {
     val isShow: Boolean =
         signUpPageUIState is SignUpPageUIState.SignUpping || signUpPageUIState is SignUpPageUIState.SignUpPageFailed
-    AnimatedVisibility(
+    val tipsIntRes =
+        signUpPageUIState.tips ?: xcj.app.appsets.R.string.processing
+    WaitingOverlay(
         visible = isShow,
-        enter = fadeIn(tween()) + scaleIn(
-            tween(),
-            2f
-        ),
-        exit = fadeOut(tween()) + scaleOut(
-            tween(),
-            0.2f
-        ),
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .widthIn(max = 180.dp)
-                    .background(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = MaterialTheme.colorScheme.surface
-                    )
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline,
-                        MaterialTheme.shapes.extraLarge
-                    )
-                    .padding(vertical = 12.dp, horizontal = 20.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Image(
-                        modifier = Modifier.size(68.dp),
-                        painter = painterResource(xcj.app.compose_share.R.drawable.ic_launcher_foreground),
-                        contentDescription = null
-                    )
-                    val tipsIntRes =
-                        signUpPageUIState.tips ?: xcj.app.appsets.R.string.processing
-                    val text = stringResource(tipsIntRes)
-                    Text(text, fontSize = 12.sp)
-                }
-            }
-        }
-    }
+        text = stringResource(tipsIntRes)
+    )
 }
 

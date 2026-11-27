@@ -3,6 +3,7 @@ package xcj.app.share.ui.compose
 import AppSetsShareMainContent
 import android.content.ComponentName
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -12,8 +13,11 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.FileProvider
 import androidx.core.content.IntentCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.ViewModel
 import xcj.app.share.base.DataContent
 import xcj.app.share.base.ShareDevice
@@ -79,6 +83,7 @@ class AppSetsShareActivity : DesignComponentActivity() {
 
     }
 
+    @Suppress("UNCHECKED_CAST")
     override fun <I, C : ActivityResultContract<I, *>> getActivityResultLauncher(
         contractClass: Class<C>,
         requestPrams: Any?
@@ -89,6 +94,7 @@ class AppSetsShareActivity : DesignComponentActivity() {
         return null
     }
 
+    @Suppress("UNCHECKED_CAST")
     override fun <V : ViewModel> requireViewModel(): V? {
         return viewModel as? V
     }
@@ -104,6 +110,10 @@ class AppSetsShareActivity : DesignComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            val isDarkTheme = isSystemInDarkTheme()
+            LaunchedEffect(isDarkTheme) {
+                applySystemBarAppearance(isDarkTheme)
+            }
             AppSetsTheme {
                 AppSetsShareMainContent(
                     onBackClick = ::onBackClick,
@@ -120,6 +130,23 @@ class AppSetsShareActivity : DesignComponentActivity() {
         makeActivityResultLauncher()
         updateShareMethod(HttpShareMethod::class.java)
         handleExternalShareContentIfNeeded(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // DesignComponentActivity re-applies edge-to-edge in onResume; make the
+        // status/navigation icons follow the actual dark/light theme afterwards.
+        applySystemBarAppearance(
+            (resources.configuration.uiMode and
+                    Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        )
+    }
+
+    private fun applySystemBarAppearance(isDark: Boolean) {
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !isDark
+            isAppearanceLightNavigationBars = !isDark
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

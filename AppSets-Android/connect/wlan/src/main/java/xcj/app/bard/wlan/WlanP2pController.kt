@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.net.NetworkInfo
 import android.net.Uri
 import android.net.wifi.p2p.WifiP2pConfig
 import android.net.wifi.p2p.WifiP2pDevice
@@ -78,22 +77,12 @@ class WlanP2pController(private val context: Context) {
                 }
 
                 WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION -> {
-                    val networkInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        intent.getParcelableExtra(
-                            WifiP2pManager.EXTRA_NETWORK_INFO,
-                            NetworkInfo::class.java
-                        )
-                    } else {
-                        @Suppress("DEPRECATION")
-                        intent.getParcelableExtra(WifiP2pManager.EXTRA_NETWORK_INFO)
-                    }
-
-                    if (networkInfo?.isConnected == true) {
-                        wifiP2pManager?.requestConnectionInfo(channel) { info ->
+                    wifiP2pManager?.requestConnectionInfo(channel) { info ->
+                        if (info.groupFormed) {
                             handleConnectionInfo(info)
+                        } else {
+                            closeConnection()
                         }
-                    } else {
-                        closeConnection()
                     }
                 }
 

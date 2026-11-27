@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalHazeMaterialsApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
 
 package xcj.app.appsets.ui.compose.search
 
@@ -15,14 +15,15 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -72,25 +73,30 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+
 import kotlinx.coroutines.launch
+import xcj.app.appsets.cli.AppCommand
 import xcj.app.appsets.im.Bio
+import xcj.app.appsets.im.GenerativeAISessions
+import xcj.app.appsets.im.IMObj
+import xcj.app.appsets.im.Session
 import xcj.app.appsets.server.model.Application
 import xcj.app.appsets.server.model.GroupInfo
 import xcj.app.appsets.server.model.ScreenMediaFileUrl
 import xcj.app.appsets.server.model.UserInfo
 import xcj.app.appsets.ui.compose.LocalUseCaseOfSearch
+import xcj.app.appsets.usecase.ConversationUseCase
 import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.apps.SimpleApplicationList
+import xcj.app.appsets.ui.compose.conversation.ConversationOverviewSimpleItemComponent
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
+import xcj.app.appsets.ui.compose.custom_component.HorizontalOverscrollBox2
 import xcj.app.appsets.ui.compose.custom_component.ShowNavBar
 import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
 import xcj.app.appsets.ui.compose.outside.ScreensList
 import xcj.app.appsets.ui.model.page_state.SearchPageUIState
 import xcj.app.appsets.ui.model.state.SearchResult
 import xcj.app.compose_share.components.DesignTextField
-import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
 import xcj.app.compose_share.components.HAZE_KEY_OF_PAGE
 import xcj.app.compose_share.components.LocalHazedStateMap
 import xcj.app.compose_share.modifier.hazeEffectIfAvailable
@@ -106,6 +112,8 @@ fun SearchPage(
     onBioClick: (Bio) -> Unit,
     onApplicationLongPress: (Application) -> Unit,
     onScreenMediaClick: (ScreenMediaFileUrl, List<ScreenMediaFileUrl>) -> Unit,
+    onSessionClick: (Session) -> Unit,
+    onCommandClick: (AppCommand) -> Unit,
 ) {
 
     ShowNavBar()
@@ -115,7 +123,6 @@ fun SearchPage(
     val hazeState = rememberHazeStateIfAvailable()
     val hazeStateMap = LocalHazedStateMap.current
     DisposableEffect(key1 = true, effect = {
-        Log.d(TAG, "DisposableEffect")
         hazeStateMap[HAZE_KEY_OF_PAGE] = hazeState
         searchUseCase.attachToSearchFlow(coroutineScope)
         onDispose {
@@ -128,7 +135,9 @@ fun SearchPage(
         searchPageUIState = searchState,
         onBioClick = onBioClick,
         onApplicationLongPress = onApplicationLongPress,
-        onScreenMediaClick = onScreenMediaClick
+        onScreenMediaClick = onScreenMediaClick,
+        onSessionClick = onSessionClick,
+        onCommandClick = onCommandClick
     )
 }
 
@@ -139,7 +148,6 @@ fun SearchInputBar(
     onInputContent: (String) -> Unit
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
-    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_MAIN]
     val searchUseCase = LocalUseCaseOfSearch.current
     val searchPageState by searchUseCase.searchPageUIState
     val focusRequester = remember {
@@ -172,12 +180,17 @@ fun SearchInputBar(
                 onInputContent(it)
             },
             modifier = Modifier
-                .fillMaxWidth()
-                .border(
-                    width = 1.dp, color = MaterialTheme.colorScheme.outline, shape = CircleShape
-                )
+                .fillMaxSize()
                 .clip(CircleShape)
-                .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
+                .background(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    shape = CircleShape
+                )
+                .border(
+                    width = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                    shape = CircleShape
+                )
                 .focusRequester(focusRequester)
                 .onFocusChanged {
                     textFiledIsFocused = it.hasFocus
@@ -264,8 +277,9 @@ fun SearchResultsPage(
     onBioClick: (Bio) -> Unit,
     onApplicationLongPress: (Application) -> Unit,
     onScreenMediaClick: (ScreenMediaFileUrl, List<ScreenMediaFileUrl>) -> Unit,
+    onSessionClick: (Session) -> Unit,
+    onCommandClick: (AppCommand) -> Unit,
 ) {
-    Log.d(TAG, "SearchResultsPage")
     AnimatedContent(
         targetState = searchPageUIState, contentAlignment = Alignment.TopCenter, transitionSpec = {
             if (searchPageUIState is SearchPageUIState.SearchStart) {
@@ -278,14 +292,14 @@ fun SearchResultsPage(
                 )
             } else {
                 (fadeIn(
-                    animationSpec = tween(450)
+                    animationSpec = tween(220)
                 ) + scaleIn(
-                    initialScale = 0.92f, animationSpec = tween(450)
+                    initialScale = 0.97f, animationSpec = tween(220)
                 )).togetherWith(
                     (fadeOut(
-                        animationSpec = tween(120)
+                        animationSpec = tween(100)
                     ) + scaleOut(
-                        targetScale = 1.12f, animationSpec = tween(120)
+                        targetScale = 1.02f, animationSpec = tween(100)
                     ))
                 )
             }
@@ -357,7 +371,9 @@ fun SearchResultsPage(
                             searchSuccess = targetSearchState,
                             onBioClick = onBioClick,
                             onScreenMediaClick = onScreenMediaClick,
-                            onApplicationLongPress = onApplicationLongPress
+                            onApplicationLongPress = onApplicationLongPress,
+                            onSessionClick = onSessionClick,
+                            onCommandClick = onCommandClick
                         )
                     }
                 }
@@ -372,9 +388,10 @@ fun SearchSuccessPages(
     onBioClick: (Bio) -> Unit,
     onApplicationLongPress: (Application) -> Unit,
     onScreenMediaClick: (ScreenMediaFileUrl, List<ScreenMediaFileUrl>) -> Unit,
+    onSessionClick: (Session) -> Unit,
+    onCommandClick: (AppCommand) -> Unit,
 ) {
     val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_PAGE]
-    PurpleLogger.current.d(TAG, "SearchSuccessPages, hazeState:" + hazeState)
     val pagerState = rememberPagerState { searchSuccess.results.size }
     val coroutineScope = rememberCoroutineScope()
     Box {
@@ -418,6 +435,20 @@ fun SearchSuccessPages(
                         searchedGoodsList = searchResult
                     )
                 }
+
+                is SearchResult.SearchedSessions -> {
+                    SearchedSessionsPage(
+                        searchedSessions = searchResult,
+                        onSessionClick = onSessionClick
+                    )
+                }
+
+                is SearchResult.SearchedCommands -> {
+                    SearchedCommandsPage(
+                        searchedCommands = searchResult,
+                        onCommandClick = onCommandClick
+                    )
+                }
             }
         }
         StatusBarAreaGradient(
@@ -427,58 +458,71 @@ fun SearchSuccessPages(
             modifier = Modifier.align(Alignment.BottomCenter)
         )
         if (searchSuccess.results.size > 1) {
-            FlowRow(
+            HorizontalOverscrollBox2(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, end = 12.dp, bottom = 92.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(bottom = 92.dp)
             ) {
+                Row(
+                    modifier = Modifier
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    searchSuccess.results.forEachIndexed { index, searchResult ->
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                .hazeEffectIfAvailable(hazeState, CircleShape)
+                                .clickable {
+                                    coroutineScope.launch {
+                                        pagerState.animateScrollToPage(index)
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            val tabName = when (searchResult) {
+                                is SearchResult.SearchedApplications -> {
+                                    stringResource(xcj.app.appsets.R.string.application)
+                                }
 
-                searchSuccess.results.forEachIndexed { index, searchResult ->
+                                is SearchResult.SearchedUsers -> {
+                                    stringResource(xcj.app.appsets.R.string.user)
+                                }
 
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                            .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
-                            .clickable {
-                                coroutineScope.launch {
-                                    pagerState.animateScrollToPage(index)
+                                is SearchResult.SearchedGroups -> {
+                                    stringResource(xcj.app.appsets.R.string.group)
+                                }
+
+                                is SearchResult.SearchedScreens -> {
+                                    "Screen"
+                                }
+
+                                is SearchResult.SearchedGoods -> {
+                                    stringResource(xcj.app.appsets.R.string.goods)
+                                }
+
+                                is SearchResult.SearchedSessions -> {
+                                    stringResource(xcj.app.appsets.R.string.session)
+                                }
+
+                                is SearchResult.SearchedCommands -> {
+                                    stringResource(xcj.app.appsets.R.string.local_functions)
                                 }
                             }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        val tabName = when (searchResult) {
-                            is SearchResult.SearchedApplications -> {
-                                stringResource(xcj.app.appsets.R.string.application)
-                            }
-
-                            is SearchResult.SearchedUsers -> {
-                                stringResource(xcj.app.appsets.R.string.user)
-                            }
-
-                            is SearchResult.SearchedGroups -> {
-                                stringResource(xcj.app.appsets.R.string.group)
-                            }
-
-                            is SearchResult.SearchedScreens -> {
-                                "Screen"
-                            }
-
-                            is SearchResult.SearchedGoods -> {
-                                stringResource(xcj.app.appsets.R.string.goods)
-                            }
+                            Text(
+                                text = String.format(
+                                    Locale.ENGLISH,
+                                    "%s(%d)",
+                                    tabName,
+                                    searchResult.count
+                                ),
+                                fontSize = 12.sp
+                            )
                         }
-                        Text(
-                            text = String.format(
-                                Locale.ENGLISH,
-                                "%s(%d)",
-                                tabName,
-                                searchResult.count
-                            ),
-                            fontSize = 12.sp
-                        )
                     }
                 }
             }
@@ -538,6 +582,99 @@ fun NavigationBarAreaGradient(
                 )
             ),
     ) {}
+}
+
+@Composable
+fun SearchedCommandsPage(
+    modifier: Modifier = Modifier,
+    searchedCommands: SearchResult.SearchedCommands,
+    onCommandClick: (AppCommand) -> Unit,
+) {
+    VerticalOverscrollBox {
+        LazyColumn(
+            modifier = modifier
+                .fillMaxSize()
+                .widthIn(max = TextFieldDefaults.MinWidth * 2),
+            contentPadding = PaddingValues(
+                top = WindowInsets.systemBars.asPaddingValues().calculateTopPadding(),
+                bottom = 150.dp
+            )
+        ) {
+            items(
+                items = searchedCommands.commands,
+                key = { command -> command.id }
+            ) { command ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onCommandClick(command) }
+                        .padding(horizontal = 24.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(command.iconRes),
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                    )
+                    Text(
+                        text = stringResource(command.titleRes),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        painter = painterResource(
+                            xcj.app.compose_share.R.drawable.ic_round_chevron_right_24
+                        ),
+                        contentDescription = stringResource(xcj.app.appsets.R.string.open),
+                        modifier = Modifier.size(20.dp),
+                        tint = MaterialTheme.colorScheme.outlineVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SearchedSessionsPage(
+    modifier: Modifier = Modifier,
+    searchedSessions: SearchResult.SearchedSessions,
+    onSessionClick: (Session) -> Unit,
+) {
+    VerticalOverscrollBox {
+        LazyColumn(
+            modifier = modifier
+                .fillMaxSize()
+                .widthIn(max = TextFieldDefaults.MinWidth * 2),
+            contentPadding = PaddingValues(
+                top = WindowInsets.systemBars.asPaddingValues().calculateTopPadding(),
+                bottom = 150.dp
+            )
+        ) {
+            items(
+                items = searchedSessions.sessions,
+                key = { session -> session.id }
+            ) { session ->
+                val currentTabType = when {
+                    session.imObj.bio is GenerativeAISessions.AIModelInfo ->
+                        ConversationUseCase.AI
+
+                    session.imObj is IMObj.IMGroup ->
+                        ConversationUseCase.GROUP
+
+                    else -> ConversationUseCase.USER
+                }
+                ConversationOverviewSimpleItemComponent(
+                    modifier = Modifier.fillMaxWidth(),
+                    currentTabType = currentTabType,
+                    session = session,
+                    onConversionSessionClick = onSessionClick
+                )
+            }
+        }
+    }
 }
 
 @Composable

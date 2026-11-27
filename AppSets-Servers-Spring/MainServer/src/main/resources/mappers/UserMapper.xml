@@ -41,6 +41,7 @@
         user_2022
         WHERE
         account=#{account}
+        LIMIT 1
     </select>
 
     <select id="getUserByUid" resultType="xcj.app.main.model.table.mysql.User">
@@ -80,7 +81,10 @@
         #{uid},
         #{salt},
         #{hash}
-        );
+        )
+    </insert>
+
+    <insert id="addUserInfo">
         INSERT INTO
         user_info_2022(
         <if test="avatarUrl!=null">avatar_url ,</if>
@@ -106,7 +110,7 @@
         <if test="email!=null">#{email} ,</if>
         <if test="area!=null">#{area} ,</if>
         <if test="address!=null">#{address} ,</if>
-        <if test="website!=null">#{website}</if>
+        <if test="website!=null">#{website},</if>
         #{uid},
         #{name}
         )
@@ -204,6 +208,17 @@
         uid = #{uid}
     </update>
 
+    <update id="updateUserPasswordAndHash">
+        UPDATE
+        user_2022
+        SET
+        `password`=#{password},
+        salt=#{salt},
+        hash=#{hash}
+        WHERE
+        uid = #{uid}
+    </update>
+
     <select id="findUserCountByUserIds">
         SELECT
         count(1)
@@ -249,6 +264,7 @@
         WHERE
         user_2022.account LIKE "%"#{accountEncFromKeywords}"%" OR
         user_info_2022.`name` LIKE "%"#{keywords}"%"
+        LIMIT #{limit} OFFSET #{offset}
     </select>
 
     <cache flushInterval="300000"/>

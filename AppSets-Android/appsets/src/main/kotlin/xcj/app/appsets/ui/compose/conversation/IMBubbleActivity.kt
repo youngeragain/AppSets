@@ -17,6 +17,7 @@ class IMBubbleActivity : DesignComponentActivity() {
 
     private val viewModel by viewModels<IMBubbleViewModel>()
 
+    @Suppress("UNCHECKED_CAST")
     override fun <V : ViewModel> requireViewModel(): V? {
         return viewModel as? V
     }

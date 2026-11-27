@@ -29,6 +29,8 @@ class MainViewModel {
     let appsUseCase: AppsUseCase = AppsUseCase()
     
     let startUseCase: StartUseCase = StartUseCase()
+
+    let groupInfoUseCase: GroupInfoUseCase = GroupInfoUseCase()
     
     
     let nowSpaceContentUseCase: NowSpaceContentUseCase
@@ -70,12 +72,22 @@ class MainViewModel {
             PurpleLogger.current.d(MainViewModel.TAG, "observeLoginStatus, onUserLoginActoin, message:\(String(describing: message.obj))")
             let loginActionBy = message.obj as? String ?? ""
             PurpleLogger.current.d(MainViewModel.TAG, "observeLoginStatus, onUserLoginActoin, by:\(loginActionBy)")
+            // Keep the user-info use case in sync with the session. It is
+            // created before the persisted login is restored, so without
+            // this it would keep showing the default (logged-out) user.
+            self.userInfoUseCase.updateCurrentUserInfo(LocalAccountManager.Instance.userInfo)
             let context = LocalContext.current
             if loginActionBy == LocalAccountManager.LOGIN_BY_NEW {
                 self.navigationUseCase.navigationUp()
                 SystemUseCase.startServiceToSyncAllFromServer(context)
             } else if (loginActionBy == LocalAccountManager.LOGIN_BY_RESTORE) {
-                SystemUseCase.startServiceToSyncAllFromLocal(context)
+                // Restored sessions start a local Realm sync. Defer it until
+                // after the first frame so opening the app doesn't block on
+                // database initialization.
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 350_000_000)
+                    SystemUseCase.startServiceToSyncAllFromLocal(context)
+                }
             }
         }
         
@@ -110,6 +122,7 @@ class MainViewModel {
     private func doActionsOnCreated(){
         PurpleLogger.current.d(MainViewModel.TAG, "doActionsOnCreated")
         LocalAccountManager.Instance.restoreLoginStatusStateIfNeeded()
+        userInfoUseCase.updateCurrentUserInfo(LocalAccountManager.Instance.userInfo)
     }
     
     private func doActionsWhenAppTokenGot(_ context: Context) {

@@ -22,7 +22,7 @@ struct BingWallpaperComponent: View {
                     let wallpaper = bingWallpaperState.items[index]
                     ZStack{
                         
-                        AsyncImage(
+                        AppSetsAsyncImage(
                             url: URL(string: wallpaper.url),
                             content: { image in
                                 image

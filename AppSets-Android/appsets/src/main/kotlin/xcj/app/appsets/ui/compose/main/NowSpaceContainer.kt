@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalHazeMaterialsApi::class)
-
 package xcj.app.appsets.ui.compose.main
 
 import androidx.compose.animation.AnimatedContent
@@ -27,9 +25,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
@@ -38,8 +38,10 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,8 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.navigation.NavController
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
-import dev.chrisbanes.haze.materials.HazeMaterials
+
 import xcj.app.appsets.im.message.SystemMessage
 import xcj.app.appsets.im.model.FriendRequestJson
 import xcj.app.appsets.im.model.GroupRequestJson
@@ -80,12 +81,16 @@ import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.compose_extensions.AnimatedContentIf
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.preview_tooling.DesignPreviewCompositionLocalProvider
+import xcj.app.appsets.ui.compose.media.music.AudioArtwork
+import xcj.app.appsets.ui.compose.media.music.AudioPlayPauseButton
 import xcj.app.appsets.ui.model.state.NowSpaceContent
 import xcj.app.appsets.usecase.ConversationUseCase
 import xcj.app.appsets.usecase.NowSpaceContentUseCase
 import xcj.app.appsets.usecase.SessionState
 import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
+import xcj.app.compose_share.components.backActionsBarHeightDp
 import xcj.app.compose_share.components.LocalHazedStateMap
+import xcj.app.compose_share.components.rememberHazeStateOf
 import xcj.app.compose_share.foundation_extension.ProjectPreviewWrapperProviderImpl
 import xcj.app.compose_share.modifier.hazeEffectIfAvailable
 import xcj.app.starter.android.ktx.startWithHttpSchema
@@ -125,14 +130,17 @@ fun NowSpaceContainer(
     val nowSpaceContentUseCase = LocalUseCaseOfNowSpaceContent.current
     val conversationUseCase = LocalUseCaseOfConversation.current
     val nowSpaceContents = nowSpaceContentUseCase.contents
+    val hasAudioPlayerCard = nowSpaceContents.any { it is NowSpaceContent.AudioPlayer }
     QuickStepBarsContainer(
         modifier = modifier,
         isVisible = nowSpaceContents.isNotEmpty()
     ) {
         LazyColumn(
             contentPadding = PaddingValues(
-                top = 12.dp + WindowInsets.statusBarsIgnoringVisibility.asPaddingValues()
-                    .calculateTopPadding(),
+                top = 12.dp +
+                        WindowInsets.statusBarsIgnoringVisibility.asPaddingValues()
+                            .calculateTopPadding() +
+                        if (hasAudioPlayerCard) backActionsBarHeightDp() else 0.dp,
                 bottom = 12.dp + WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues()
                     .calculateBottomPadding()
             ),
@@ -279,7 +287,7 @@ private fun QuickStepBarContainer(
     onDismissClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
-    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_MAIN]
+    val hazeState = rememberHazeStateOf(HAZE_KEY_OF_MAIN)
     val navigationUseCase = LocalUseCaseOfNavigation.current
     val conversationUseCase = LocalUseCaseOfConversation.current
     val mediaRemoteExoUseCase = LocalUseCaseOfMediaRemoteExo.current
@@ -298,6 +306,12 @@ private fun QuickStepBarContainer(
                             currentRoute != PageRouteNames.ConversationDetailsPage
                 }
 
+                is NowSpaceContent.AudioPlayer -> {
+                    mediaRemoteExoUseCase.isAudioCardVisible.value &&
+                            currentRoute != PageRouteNames.AudioPlaybackPage &&
+                            currentRoute != PageRouteNames.MusicLibraryPage
+                }
+
                 else -> true
             }
         }
@@ -312,6 +326,8 @@ private fun QuickStepBarContainer(
                     nowSpaceContentOfAppVersionChecked.updateCheckResult.forceUpdate != true
                 }
 
+                is NowSpaceContent.AudioPlayer -> false
+
                 else -> {
                     true
                 }
@@ -321,8 +337,16 @@ private fun QuickStepBarContainer(
 
     AnimatedVisibility(
         visible = isBarVisible,
-        enter = barEnterTransition(),
-        exit = barExitTransition()
+        enter = if (nowSpaceContent is NowSpaceContent.AudioPlayer) {
+            fadeIn(tween(220)) + slideInVertically(tween(260)) { -it / 3 }
+        } else {
+            barEnterTransition()
+        },
+        exit = if (nowSpaceContent is NowSpaceContent.AudioPlayer) {
+            fadeOut(tween(180)) + slideOutVertically(tween(220)) { it / 2 }
+        } else {
+            barExitTransition()
+        }
     ) {
         Box(
             modifier = modifier
@@ -333,7 +357,13 @@ private fun QuickStepBarContainer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
-                        MaterialTheme.colorScheme.surface,
+                        MaterialTheme.colorScheme.surface.copy(
+                            alpha = if (nowSpaceContent is NowSpaceContent.AudioPlayer) {
+                                0.78f
+                            } else {
+                                1f
+                            }
+                        ),
                         MaterialTheme.shapes.extraLarge
                     )
                     .border(
@@ -342,7 +372,7 @@ private fun QuickStepBarContainer(
                         MaterialTheme.shapes.extraLarge
                     )
                     .clip(MaterialTheme.shapes.extraLarge)
-                    .hazeEffectIfAvailable(hazeState, HazeMaterials.thin())
+                    .hazeEffectIfAvailable(hazeState, MaterialTheme.shapes.extraLarge)
                     .combinedClickable(
                         onClick = onClick,
                         onLongClick = onLongClick
@@ -607,32 +637,105 @@ private fun AudioPlayerBar(
 ) {
     val mediaRemoteExoUseCase = LocalUseCaseOfMediaRemoteExo.current
     val audioPlayerState by mediaRemoteExoUseCase.audioPlayerState
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+    val title = audioPlayerState.title.ifBlank {
+        stringResource(xcj.app.appsets.R.string.audio)
+    }
+    val artist = audioPlayerState.art.ifBlank {
+        stringResource(xcj.app.appsets.R.string.unknown_artist)
+    }
+    val isPlaying = audioPlayerState.isPlaying
+    val colorScheme = MaterialTheme.colorScheme
+
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(text = audioPlayerState.title)
-        Text(text = audioPlayerState.art, fontSize = 12.sp)
-        Box(modifier = Modifier.fillMaxWidth()) {
+        AudioArtwork(
+            metadata = audioPlayerState.mediaMetadata,
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(colorScheme.surfaceVariant.copy(alpha = 0.50f)),
+            fallback = {
+                Icon(
+                    modifier = Modifier.size(24.dp),
+                    painter = painterResource(xcj.app.compose_share.R.drawable.ic_audiotrack_24),
+                    contentDescription = null,
+                    tint = colorScheme.onSurfaceVariant
+                )
+            }
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
             Text(
-                modifier = Modifier.align(Alignment.CenterStart),
-                text = audioPlayerState.currentDuration,
-                fontSize = 12.sp
+                text = title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                text = audioPlayerState.duration,
-                fontSize = 12.sp,
+                text = artist,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontSize = 11.sp,
+                color = colorScheme.onSurfaceVariant
+            )
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(CircleShape),
+                progress = { audioPlayerState.progress },
+                color = colorScheme.onSurfaceVariant,
+                trackColor = colorScheme.onSurface.copy(alpha = 0.12f)
+            )
+            Row(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = audioPlayerState.currentDuration.ifBlank { "00:00" },
+                    fontSize = 10.sp,
+                    color = colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = audioPlayerState.duration.ifBlank { "00:00" },
+                    fontSize = 10.sp,
+                    color = colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        AudioPlayPauseButton(
+            isPlaying = isPlaying,
+            onClick = {
+                if (isPlaying) {
+                    mediaRemoteExoUseCase.requestPause()
+                } else {
+                    mediaRemoteExoUseCase.requestPlay()
+                }
+            },
+            size = 44.dp
+        )
+
+        IconButton(
+            modifier = Modifier.size(36.dp),
+            onClick = {
+                mediaRemoteExoUseCase.isAudioCardVisible.value = false
+            }
+        ) {
+            Icon(
+                modifier = Modifier.size(20.dp),
+                painter = painterResource(
+                    xcj.app.compose_share.R.drawable.ic_keyboard_arrow_down_24
+                ),
+                contentDescription = stringResource(xcj.app.appsets.R.string.minimize),
+                tint = colorScheme.onSurfaceVariant
             )
         }
-        LinearProgressIndicator(
-            modifier = Modifier.fillMaxWidth(),
-            progress = {
-                audioPlayerState.progress
-            },
-        )
     }
 }
 
@@ -728,7 +831,7 @@ private fun handleNowSpaceContentClick(
         }
 
         is NowSpaceContent.AudioPlayer -> {
-
+            navController.navigate(PageRouteNames.AudioPlaybackPage)
         }
     }
 }

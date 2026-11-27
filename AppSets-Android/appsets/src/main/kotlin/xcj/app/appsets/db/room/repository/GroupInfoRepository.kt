@@ -53,6 +53,7 @@ class GroupInfoRepository(
 
         private var INSTANCE: GroupInfoRepository? = null
 
+        @Synchronized
         fun getInstance(): GroupInfoRepository {
             if (INSTANCE == null) {
                 val repository =

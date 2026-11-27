@@ -3,6 +3,13 @@ package xcj.app.starter.android
 import android.content.SharedPreferences
 import androidx.core.content.edit
 
+@Deprecated(
+    message = "Use xcj.app.starter.android.datastore.PreferencesStore instead",
+    replaceWith = ReplaceWith(
+        "PreferencesStore",
+        "xcj.app.starter.android.datastore.PreferencesStore"
+    )
+)
 interface SharedPreferencesInterface {
 
     fun getSharedPreferences(): SharedPreferences

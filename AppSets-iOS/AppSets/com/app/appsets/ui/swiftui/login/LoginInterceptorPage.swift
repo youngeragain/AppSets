@@ -21,9 +21,7 @@ struct LoginInterceptorPage<V:View>: View {
         VStack {
             if !LocalAccountManager.Instance.isLogged() && LocalPageRouteNameNeedLoggedProvider.current.contains(navigationUseCase.route) {
                 LoginInterceptorConent().onAppear(perform: {
-                    withAnimation{
-                        navigationUseCase.visible = false
-                    }
+                    navigationUseCase.visible = false
                 })
             }else{
                 content()
@@ -45,37 +43,30 @@ struct LoginInterceptorPage<V:View>: View {
     }
     
     func LoginInterceptorConent() -> some View {
-        VStack{
-            HStack{
-                Spacer()
-                VStack(spacing: 24){
-                    Spacer()
-                    Button(
-                        action: onLoginClickListener,
-                        label: {
-                            Text("Require Login to AppSets").tint(Theme.colorSchema.primary)
-                        }
-                    )
-                    Spacer()
-                    Button(
-                        action: onBackClickListener,
-                        label: {
-                            SwiftUI.Image("drawable/arrow_back_ios_arrow_back_ios_symbol")
-                                .tint(Theme.colorSchema.onSurface)
-                                .padding([.leading, .trailing], 16)
-                                .padding([.top, .bottom], 14)
-                                .background(Circle().foregroundColor(Theme.colorSchema.secondaryContainer))
-                            .cornerRadius(12) /// make the background rounded
-                        }
-                    )
-                    Spacer().frame(height: 32)
-                    
-                }
-                .frame(alignment: /*@START_MENU_TOKEN@*/.center/*@END_MENU_TOKEN@*/)
+        // Mirrors Android's LoginPromptContent: a top back bar and a single
+        // centered login action over the content that required a session.
+        ZStack {
+            VStack {
+                BackActionTopBar(
+                    backText: nil,
+                    onBackClick: onBackClickListener
+                )
                 Spacer()
             }
-        }.frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-            .edgesIgnoringSafeArea(.all)
+
+            Button(action: onLoginClickListener) {
+                Text("login")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(Theme.colorSchema.primary)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(
+                        Theme.colorSchema.secondaryContainer.clipShape(Capsule())
+                    )
+            }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+        .edgesIgnoringSafeArea(.all)
     }
 }
 

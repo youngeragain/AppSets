@@ -6,7 +6,6 @@ import xcj.app.compose_share.components.BottomSheetVisibilityComposeState
 import xcj.app.compose_share.components.ProgressiveVisibilityComposeState
 import xcj.app.compose_share.components.VisibilityComposeState
 import xcj.app.compose_share.components.VisibilityComposeStateProvider
-import xcj.app.starter.android.util.PurpleLogger
 
 abstract class VisibilityComposeStateViewModel : ViewModel(), VisibilityComposeStateProvider {
 
@@ -35,17 +34,6 @@ abstract class VisibilityComposeStateViewModel : ViewModel(), VisibilityComposeS
         name: String,
         default: () -> VisibilityComposeState
     ): VisibilityComposeState {
-        if (!visibilityComposeStateMap.containsKey(name)) {
-            PurpleLogger.current.d(
-                TAG,
-                "provideState, name:$name no state can provide! new default provided!"
-            )
-        } else {
-            PurpleLogger.current.d(
-                TAG,
-                "provideState, name:$name"
-            )
-        }
         val containerState = visibilityComposeStateMap.getOrPut(name, default)
         return containerState
     }

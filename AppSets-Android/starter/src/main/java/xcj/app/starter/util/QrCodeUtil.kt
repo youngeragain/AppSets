@@ -42,7 +42,7 @@ object QrCodeUtil {
                 pixels[offset + x] = if (result[x, y]) BLACK else WHITE
             }
         }
-        val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_4444)
+        val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
         return@withContext bitmap
     }

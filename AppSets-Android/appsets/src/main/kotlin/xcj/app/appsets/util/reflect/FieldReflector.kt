@@ -55,10 +55,12 @@ fun <C> getField(clazz: Class<C>, fieldName: String): Field? {
     return null
 }
 
+@Suppress("UNCHECKED_CAST")
 inline fun <reified C, O> C.getFieldValue(fieldName: String): O? {
     return getField<C>(fieldName)?.get(this) as? O
 }
 
+@Suppress("UNCHECKED_CAST")
 fun <C, O> C.getFieldValue(clazz: Class<C>, fieldName: String): O? {
     return getField<C>(clazz, fieldName)?.get(this) as? O
 }

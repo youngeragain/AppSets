@@ -3,7 +3,10 @@ package xcj.app.appsets.ui.base
 import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import xcj.app.appsets.account.LocalAccountManager
 import xcj.app.appsets.annotation.CallStep
 import xcj.app.appsets.im.BrokerTest
@@ -26,16 +29,23 @@ import xcj.app.appsets.usecase.ThirdPartUseCase
 import xcj.app.appsets.usecase.UserInfoUseCase
 import xcj.app.appsets.worker.LastSyncWorker
 import xcj.app.compose_share.ui.viewmodel.VisibilityComposeStateViewModel
-import xcj.app.io.components.SimpleFileIO
 import xcj.app.starter.android.util.LocalMessenger
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.starter.test.AndroidContexts
+import xcj.app.starter.test.LocalPurple
 
 abstract class BaseIMViewModel : VisibilityComposeStateViewModel() {
 
     companion object {
         private const val TAG = "BaseIMViewModel"
+        private const val PURPLE_READY_TIMEOUT_MS = 5_000L
     }
+
+    @Volatile
+    private var sessionInitJob: Job? = null
+
+    @Volatile
+    private var isSessionInitialized = false
 
     val systemUseCase: SystemUseCase = SystemUseCase.getInstance()
 
@@ -65,10 +75,11 @@ abstract class BaseIMViewModel : VisibilityComposeStateViewModel() {
     @CallStep(1)
     open fun onActivityCreated(activity: ComponentActivity) {
         PurpleLogger.current.d(TAG, "onActivityCreated")
+        observeSomeThingsOnCreated(activity)
         doActionsOnCreated()
         mediaRemoteExoUseCase.setLifecycleOwner(activity)
         mediaAudioRecorderUseCase.setLifecycleOwner(activity)
-        observeSomeThingsOnCreated(activity)
+        initializeSession(activity)
     }
 
     @CallStep(2)
@@ -107,7 +118,7 @@ abstract class BaseIMViewModel : VisibilityComposeStateViewModel() {
             activity,
             LocalAccountManager.MESSAGE_KEY_ON_APP_TOKEN_GOT
         ) {
-            doActionsWhenAppTokenGot()
+            PurpleLogger.current.d(TAG, "MESSAGE_KEY_ON_APP_TOKEN_GOT")
         }
 
         LocalMessenger.observe<String, Boolean>(
@@ -116,15 +127,6 @@ abstract class BaseIMViewModel : VisibilityComposeStateViewModel() {
         ) { isAppInBackground ->
             PurpleLogger.current.d(TAG, "isAppInBackground:$isAppInBackground")
             SystemUseCase.startIMServiceIfNeeded(activity, isAppInBackground)
-        }
-
-        LocalMessenger.observe<String, Boolean>(
-            activity,
-            SimpleFileIO.MESSAGE_KEY_ON_COMPONENTS_INITIALED
-        ) {
-            viewModelScope.launch {
-                doActionWhenFileIOInitialed(activity)
-            }
         }
 
         LocalMessenger.observe<String, String>(
@@ -136,6 +138,9 @@ abstract class BaseIMViewModel : VisibilityComposeStateViewModel() {
             } else if (loginBy == LocalAccountManager.LOGIN_BY_RESTORE) {
                 SystemUseCase.startServiceToSyncAllFromLocal(activity)
             }
+            viewModelScope.launch {
+                BrokerTest.start()
+            }
         }
 
         LocalMessenger.observe<String, Boolean>(
@@ -145,6 +150,7 @@ abstract class BaseIMViewModel : VisibilityComposeStateViewModel() {
             viewModelScope.launch {
                 conversationUseCase.initSessionsIfNeeded()
                 BrokerTest.start()
+                BrokerTest.updateImGroupBindIfNeeded()
             }
         }
     }
@@ -152,21 +158,79 @@ abstract class BaseIMViewModel : VisibilityComposeStateViewModel() {
     @CallStep(3)
     open fun doActionsOnCreated() {
         PurpleLogger.current.d(TAG, "doActionsOnCreated")
-        viewModelScope.launch {
-            systemUseCase.initAppToken()
-        }
     }
 
     @CallStep(4)
-    private fun doActionsWhenAppTokenGot() {
-        PurpleLogger.current.d(TAG, "doActionsWhenAppTokenGot")
-        ThirdPartUseCase.newInstance().initSimpleFileIO()
+    private fun initializeSession(activity: ComponentActivity) {
+        if (isSessionInitialized || sessionInitJob?.isActive == true) {
+            return
+        }
+        sessionInitJob = viewModelScope.launch {
+            PurpleLogger.current.d(TAG, "initializeSession")
+            LocalAccountManager.restoreLoginStatusStateIfNeeded(notifyLogin = false)
+            // Local agents and their settings are independent from the login state.
+            conversationUseCase.restoreAgentSessionsIfNeeded()
+
+            val cachedAppToken = LocalAccountManager.restoreAppTokenIfNeeded()
+            if (cachedAppToken.isNullOrEmpty()) {
+                if (!systemUseCase.initAppTokenWithRetry()) {
+                    PurpleLogger.current.e(
+                        TAG,
+                        "initializeSession, app token is unavailable, stop loading home data"
+                    )
+                    return@launch
+                }
+            } else {
+                // Use the cached app token for the first frame, then refresh it in background.
+                launch {
+                    systemUseCase.initAppTokenWithRetry()
+                }
+            }
+
+            ThirdPartUseCase.newInstance().initSimpleFileIO()
+
+            // Settings and module-dependent work below must wait for Purple.
+            val purpleReady = try {
+                withTimeoutOrNull(PURPLE_READY_TIMEOUT_MS) {
+                    LocalPurple.current.awaitReady()
+                }
+            } catch (cancellationException: CancellationException) {
+                throw cancellationException
+            } catch (throwable: Throwable) {
+                PurpleLogger.current.e(TAG, "wait for Purple readiness failed", throwable)
+                null
+            }
+            if (purpleReady == null) {
+                PurpleLogger.current.e(
+                    TAG,
+                    "Purple not ready within ${PURPLE_READY_TIMEOUT_MS}ms, continue with defaults"
+                )
+            }
+            // The restored avatar could not be signed before FileIO was available.
+            runCatching {
+                LocalAccountManager.refreshUserBioUrlIfNeeded()
+            }.onFailure {
+                PurpleLogger.current.e(
+                    TAG,
+                    "refreshUserBioUrlIfNeeded failed: ${it.message}",
+                    it
+                )
+            }
+            LocalAccountManager.notifyLoginRestoredIfNeeded()
+            // Do not depend on WorkManager's data-sync callback for IM: some
+            // networks are reported as partially connected and the sync work can
+            // be delayed indefinitely. BrokerTest is idempotent.
+            launch {
+                BrokerTest.start()
+            }
+            doActionWhenFileIOInitialed(activity)
+            isSessionInitialized = true
+        }
     }
 
     @CallStep(5)
     open suspend fun doActionWhenFileIOInitialed(context: Context) {
         PurpleLogger.current.d(TAG, "doActionWhenFileIOInitialed")
-        systemUseCase.updateIMBrokerProperties()
         systemUseCase.restoreLoginStatusStateIfNeeded()
     }
 

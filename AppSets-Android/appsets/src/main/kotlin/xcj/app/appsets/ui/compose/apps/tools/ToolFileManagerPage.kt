@@ -42,7 +42,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
@@ -73,6 +72,7 @@ import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.HideNavBar
 import xcj.app.appsets.ui.compose.quickstep.QuickStepContent
 import xcj.app.compose_share.components.BackActionTopBar
+import xcj.app.compose_share.components.CenteredDialogContainer
 import xcj.app.compose_share.components.DesignTextField
 import xcj.app.compose_share.components.StatusBarWithTopActionBarSpacer
 import xcj.app.starter.android.ktx.asComponentActivityOrNull
@@ -144,6 +144,9 @@ fun ToolFileManagerPage(
 
     var isShowCreateFolderSheet by remember {
         mutableStateOf(false)
+    }
+    var newFolderName by remember {
+        mutableStateOf("")
     }
 
     Box(
@@ -233,6 +236,7 @@ fun ToolFileManagerPage(
                         FileItemCreation(
                             onCreateButtonClick = { createType ->
                                 if (createType == "file_folder") {
+                                    newFolderName = ""
                                     isShowCreateFolderSheet = true
                                 } else if (createType == "file") {
                                     val abstractFile = currentAbstractFile
@@ -355,17 +359,17 @@ fun ToolFileManagerPage(
         )
     }
 
-    if (isShowCreateFolderSheet) {
-        var newFolderName by remember {
-            mutableStateOf("")
-        }
-        ModalBottomSheet(
-            onDismissRequest = {
-                isShowCreateFolderSheet = false
-            }
-        ) {
+    CenteredDialogContainer(
+        visible = isShowCreateFolderSheet,
+        onDismissRequest = {
+            isShowCreateFolderSheet = false
+        },
+        maxWidth = 480.dp
+    ) {
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -400,7 +404,6 @@ fun ToolFileManagerPage(
                 }
             }
         }
-    }
 }
 
 @Composable

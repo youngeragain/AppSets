@@ -5,162 +5,363 @@ import com.auth0.jwt.JWTVerifier
 import com.auth0.jwt.algorithms.Algorithm
 import com.auth0.jwt.interfaces.DecodedJWT
 import com.google.gson.Gson
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
-import kotlinx.coroutines.launch
+import org.springframework.data.redis.connection.DataType
+import org.springframework.data.redis.core.ScanOptions
+import org.springframework.data.redis.core.SetOperations
 import org.springframework.data.redis.core.StringRedisTemplate
+import org.springframework.data.redis.core.script.DefaultRedisScript
+import xcj.app.ApiDesignCode
 import xcj.app.ApiDesignPermissionException
 import xcj.app.main.ktx.jsonStr
+import xcj.app.main.model.redis.AuthTokenBundle
+import xcj.app.main.model.redis.RefreshTokenData
 import xcj.app.main.model.redis.TokenInRedisWrapper
+import xcj.app.main.model.req.DeviceInfo
 import xcj.app.main.model.req.LoginParams
 import xcj.app.main.model.req.TokenTradeInParams
 import xcj.app.util.PurpleLogger
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.time.Duration
 import java.util.*
 import java.util.concurrent.TimeUnit
 
-
 /**
- * 由Configuration提供单例
+ * Token 与会话的唯一入口。
+ *
+ * 会话模型：
+ * - JWT 只保存 uid；真正的会话状态在 Redis。
+ * - wrapper 中保存 deviceId、lastSeenAt，用于设备维度的撤销和空闲超时。
+ * - 每个设备一个 Set：DEV:{uid}:{hash(deviceId)}，保存该设备的 token key。
+ * - 登录/换新/撤销使用 Redis 短锁串行化，避免并发产生多个有效 token。
+ *
+ * Redis key：
+ * - T{token}                 -> TokenInRedisWrapper JSON
+ * - {uid}                    -> token key ZSet
+ * - DEV:{uid}:{deviceHash}   -> token key Set
+ * - auth:lock:{uid}          -> 登录/换新互斥锁
  */
-class TokenHelper(private val stringRedisTemplate: StringRedisTemplate) {
+class TokenHelper(
+    private val stringRedisTemplate: StringRedisTemplate,
+    private val jwtSecret: String,
+    private val tokenTtl: Duration = Duration.ofDays(30),
+    private val tokenGrace: Duration = Duration.ofMinutes(15),
+    private val idleTimeout: Duration = Duration.ofDays(7),
+    private val refreshTtl: Duration = Duration.ofDays(30)
+) {
     companion object {
         private const val TAG = "TokenHelper"
         const val TOKEN_IN_REDIS_PREFIX = "T"
+        private const val UID_KEY_PREFIX = "U"
+        private const val DEVICE_TOKEN_PREFIX = "DEV:"
+        private const val USER_LOCK_PREFIX = "auth:lock:"
+        private const val REFRESH_PREFIX = "R:"
+        private const val TOUCH_INTERVAL_MILLIS = 60_000L
 
         fun tokenKeyInRedis(token: String): String {
             return "$TOKEN_IN_REDIS_PREFIX$token"
         }
 
         fun unWrapperTokenKeyInRedis(tokenKey: String): String {
-            return tokenKey.substringAfter(TOKEN_IN_REDIS_PREFIX)
+            return tokenKey.removePrefix(TOKEN_IN_REDIS_PREFIX)
         }
     }
 
-    private lateinit var jwtVerifier: JWTVerifier
     private val gson = Gson()
     private val valueOps = stringRedisTemplate.opsForValue()
     private val hashOps = stringRedisTemplate.opsForHash<String, String>()
     private val zSetOps = stringRedisTemplate.opsForZSet()
-    private val hmaC256 = Algorithm.HMAC256("${System.currentTimeMillis()}")
+    private val setOps: SetOperations<String, String> = stringRedisTemplate.opsForSet()
 
-    fun generateTokenAndSaveToRedis(uid: String, loginParams: LoginParams, canMultiOnline: Boolean): String {
-        val tokenExpireDuration = Duration.ofDays(30)
-        //token在过期后存在时间，由于定时任务扫描redis key和设置redis key 过期时间有时间间隔，所以此值存在误差
-        val tokenAfterExpireDuration = Duration.ofMinutes(15)
-        val calendar = Calendar.getInstance()
-        val now = calendar.time
-        calendar.set(Calendar.DAY_OF_YEAR, calendar.get(Calendar.DAY_OF_YEAR) + tokenExpireDuration.toDays().toInt())
-        calendar.set(Calendar.MINUTE, calendar.get(Calendar.MINUTE) + tokenAfterExpireDuration.toMinutes().toInt())
-        val tokenInRedisWrapper = TokenInRedisWrapper(
-            createTime = now.time,
-            expireAt = calendar.time.time,
-            lastToken = null,
-            canMultiOnline = canMultiOnline,
-            loginParams = loginParams
-        )
-        return generateTokenAndSaveToRedis(uid, tokenInRedisWrapper, now, calendar.time)
+    private val algorithm: Algorithm = Algorithm.HMAC256(jwtSecret)
+
+    private val jwtVerifier: JWTVerifier by lazy {
+        JWT.require(algorithm).build()
     }
 
-    private fun generateTokenAndSaveToRedis(
+    private val unlockScript = DefaultRedisScript(
+        """
+        if redis.call('GET', KEYS[1]) == ARGV[1] then
+            return redis.call('DEL', KEYS[1])
+        end
+        return 0
+        """.trimIndent(),
+        Long::class.java
+    )
+
+    init {
+        require(jwtSecret.length >= 32) {
+            "appsets.auth.jwt-secret must be configured and at least 32 characters long!"
+        }
+    }
+
+    /**
+     * 稳定设备标识：
+     * - 新客户端传 deviceId，直接使用；
+     * - 老客户端没有 deviceId，用稳定字段生成指纹。
+     */
+    fun resolveDeviceId(deviceInfo: DeviceInfo?): String {
+        val explicit = deviceInfo?.deviceId?.trim()
+        if (!explicit.isNullOrEmpty()) {
+            return explicit.take(64)
+        }
+        val fingerprint = listOf(
+            deviceInfo?.platform.orEmpty(),
+            deviceInfo?.vendor.orEmpty(),
+            deviceInfo?.model.orEmpty(),
+            deviceInfo?.modelCode.orEmpty()
+        ).joinToString("|")
+        return "fp_${sha256Hex(fingerprint).take(24)}"
+    }
+
+    fun generateTokenAndSaveToRedis(uid: String, loginParams: LoginParams, canMultiOnline: Boolean): String {
+        return generateTokenAndSaveToRedis(uid, loginParams, canMultiOnline, tokenTtl)
+    }
+
+    fun generateTokenAndSaveToRedis(
+        uid: String,
+        loginParams: LoginParams,
+        canMultiOnline: Boolean,
+        accessTtl: Duration
+    ): String {
+        val now = Date()
+        val expiresAt = Date(now.time + accessTtl.toMillis())
+        val deviceId = resolveDeviceId(loginParams.signInDeviceInfo)
+        val wrapper = TokenInRedisWrapper(
+            createTime = now.time,
+            expireAt = expiresAt.time,
+            lastToken = null,
+            canMultiOnline = canMultiOnline,
+            loginParams = loginParams.copy(password = null, otpCode = null),
+            deviceId = deviceId,
+            lastSeenAt = now.time,
+            lastIp = loginParams.signInDeviceInfo?.ip,
+            userAgent = null
+        )
+        return withUserLock(uid) {
+            generateTokenInternal(uid, wrapper, now, expiresAt, replacingToken = null)
+        }
+    }
+
+    private fun generateTokenInternal(
         uid: String,
         tokenInRedisWrapper: TokenInRedisWrapper,
         genDate: Date,
-        withExpiresAt: Date
+        withExpiresAt: Date,
+        replacingToken: String?
     ): String {
         tokenInRedisWrapper.loginParams
             ?: throw ApiDesignPermissionException("tokenInRedisWrapper.loginParams is null!")
-        //如果不能多端登录，且已经有相同登录信息的设备登录了，flag就还是-1
-        var tokenFoundedInRedis: String? = null
-        val count = zSetOps.count(uid, 0.0, Byte.MAX_VALUE.toDouble())
-        if (tokenInRedisWrapper.canMultiOnline == false) {
-            if (count == 1L) {
-                val tokens = zSetOps.range(uid, 0, 1)
-                if (tokens?.size == 1) {
-                    val tokenOfUid = tokens.first()
-                    val tokenInRedisWrapper1 = getTokenInRedisWrapper(unWrapperTokenKeyInRedis(tokenOfUid))
-                    val compareToOtherLoginParams =
-                        tokenInRedisWrapper1?.loginParams?.compareToOtherLoginParams(tokenInRedisWrapper.loginParams)
-                    if (compareToOtherLoginParams == true) {
-                        throw ApiDesignPermissionException("uid:${uid} Your account can't multi device online! only one device can login at the same time! this time, your login info is same as last time!")
-                    } else
-                        tokenFoundedInRedis = tokenOfUid
-                }
-            } else if (count != null && count > 1L) {
-                throw ApiDesignPermissionException("uid:${uid} Design rules are broken! Developers please self-check.")
-            }
-        }
-        if (tokenInRedisWrapper.canMultiOnline == false && tokenFoundedInRedis != null) {
-            PurpleLogger.current.d(
-                TAG,
-                "generateTokenAndSaveToRedis, uid:$uid Your current login info is not same as last login info, your last login will become invalid! because your account can't multi device online!"
-            )
-            stringRedisTemplate.delete(tokenFoundedInRedis)
-        }
-        val privatePayload = mapOf("uid" to uid)
+        val deviceId = tokenInRedisWrapper.deviceId
+            ?: resolveDeviceId(tokenInRedisWrapper.loginParams.signInDeviceInfo)
+        tokenInRedisWrapper.deviceId = deviceId
+
         val token = JWT.create()
-            .withPayload(privatePayload)
+            .withPayload(mapOf("uid" to uid))
+            .withIssuedAt(genDate)
             .withExpiresAt(withExpiresAt)
-            .sign(hmaC256)
-        val realTokenInRedis = tokenKeyInRedis(token)
-        valueOps.set(
-            realTokenInRedis,
-            tokenInRedisWrapper.jsonStr(gson),
-            withExpiresAt.time - genDate.time,
-            TimeUnit.MILLISECONDS
-        )
-        //多设备可同时登录[在线]
-        if (tokenInRedisWrapper.canMultiOnline == true) {
-            PurpleLogger.current.d(TAG, "generateTokenAndSaveToRedis, uid:${uid} Your account can multi device online!")
-            if (count != null) {
-                if (count == 0L) {
-                    zSetOps.add(uid, realTokenInRedis, 0.0)
-                } else if (count > 0L) {
-                    zSetOps.add(uid, realTokenInRedis, (count + 1.0))
-                }
-            }
-        } else {
-            if (count == 0L) {
-                PurpleLogger.current.d(
-                    TAG,
-                    "generateTokenAndSaveToRedis, uid:${uid} Your account can only login on one device at the same time!"
-                )
-                zSetOps.add(uid, realTokenInRedis, 0.0)
-            } else if (count == 1L) {
-                if (tokenFoundedInRedis != null) {
-                    zSetOps.remove(uid, tokenFoundedInRedis)
-                    zSetOps.add(uid, realTokenInRedis, 0.0)
-                }
-            }
+            .sign(algorithm)
+
+        val newTokenKey = tokenKeyInRedis(token)
+        val replacingTokenKey = replacingToken?.let(::tokenKeyInRedis)
+
+        // 清理 zset 中已经失效的成员。
+        val existingTokenKeys = zSetOps.range(uid, 0, -1)?.toMutableSet() ?: mutableSetOf()
+        val staleTokenKeys = existingTokenKeys.filter { it != replacingTokenKey && !stringRedisTemplate.hasKey(it) }
+        if (staleTokenKeys.isNotEmpty()) {
+            zSetOps.remove(uid, *staleTokenKeys.toTypedArray())
+            existingTokenKeys.removeAll(staleTokenKeys.toSet())
         }
+
+        if (replacingTokenKey != null) {
+            stringRedisTemplate.delete(replacingTokenKey)
+            zSetOps.remove(uid, replacingTokenKey)
+            existingTokenKeys.remove(replacingTokenKey)
+        }
+
+        // 单端登录：同设备或换设备都只保留最新会话。
+        if (tokenInRedisWrapper.canMultiOnline != true && existingTokenKeys.isNotEmpty()) {
+            val tokensToRevoke = existingTokenKeys.toList()
+            revokeTokenKeys(uid, tokensToRevoke)
+            existingTokenKeys.removeAll(tokensToRevoke.toSet())
+        }
+
+        val ttlMillis = (withExpiresAt.time - genDate.time) + tokenGrace.toMillis()
+        valueOps.set(newTokenKey, tokenInRedisWrapper.jsonStr(gson), ttlMillis, TimeUnit.MILLISECONDS)
+        zSetOps.add(uid, newTokenKey, genDate.time.toDouble())
+        val deviceKey = deviceTokenKey(uid, deviceId)
+        setOps.add(deviceKey, newTokenKey)
+        stringRedisTemplate.expire(deviceKey, ttlMillis, TimeUnit.MILLISECONDS)
+        stringRedisTemplate.expire(uid, ttlMillis, TimeUnit.MILLISECONDS)
         return token
     }
 
+    private fun verifySignatureOnly(token: String): DecodedJWT {
+        val decodedJWT = try {
+            JWT.decode(token)
+        } catch (e: Exception) {
+            throw ApiDesignPermissionException(
+                "Token is malformed!",
+                ApiDesignCode.ERROR_CODE_TOKEN_INVALID
+            )
+        }
+        try {
+            algorithm.verify(decodedJWT)
+        } catch (e: Exception) {
+            throw ApiDesignPermissionException(
+                "Token signature is invalid!",
+                ApiDesignCode.ERROR_CODE_TOKEN_INVALID
+            )
+        }
+        return decodedJWT
+    }
+
     fun getUidByToken(token: String): String {
-        val decodedJWT = JWT.decode(token)//maybe throw JWTDecodeException
+        val decodedJWT = verifySignatureOnly(token)
         val uidClaim = decodedJWT.getClaim("uid")
-        val accountClaim = decodedJWT.getClaim("account")
         if (uidClaim.isMissing || uidClaim.isNull) {
-            throw Exception()
+            throw ApiDesignPermissionException("Token has no uid claim!", ApiDesignCode.ERROR_CODE_TOKEN_INVALID)
         }
         val uidString = uidClaim.asString()
-        if (uidString.isNullOrEmpty())
-            throw Exception()
+        if (uidString.isNullOrEmpty()) {
+            throw ApiDesignPermissionException("Token uid claim is empty!", ApiDesignCode.ERROR_CODE_TOKEN_INVALID)
+        }
         return uidString
     }
 
-    fun verify(token: String): DecodedJWT {
-        if (!::jwtVerifier.isInitialized) {
-            jwtVerifier = JWT.require(hmaC256).build()
-        }
-        return jwtVerifier.verify(token)
+    fun verify(token: String): DecodedJWT = jwtVerifier.verify(token)
 
+    fun getDeviceIdByToken(token: String): String? {
+        val wrapper = getTokenInRedisWrapper(token) ?: return null
+        return wrapper.deviceId ?: resolveDeviceId(wrapper.loginParams?.signInDeviceInfo)
+    }
+
+    fun isDeviceOnline(uid: String, deviceId: String): Boolean {
+        val tokenKeys = setOps.members(deviceTokenKey(uid, deviceId)).orEmpty()
+        return tokenKeys.any { stringRedisTemplate.hasKey(it) }
+    }
+
+    fun isIdleExpired(wrapper: TokenInRedisWrapper): Boolean {
+        return wrapper.isIdleExpired(idleTimeout.toMillis())
+    }
+
+    /**
+     * 对有效会话做节流后的 lastSeenAt 更新，避免每个请求都写 Redis。
+     */
+    fun touchToken(token: String) {
+        val wrapper = getTokenInRedisWrapper(token) ?: return
+        if (wrapper.isExpire || isIdleExpired(wrapper)) {
+            return
+        }
+        val now = System.currentTimeMillis()
+        val last = if (wrapper.lastSeenAt > 0) wrapper.lastSeenAt else wrapper.createTime
+        if (now - last < TOUCH_INTERVAL_MILLIS) {
+            return
+        }
+        wrapper.lastSeenAt = now
+        val ttlMillis = (wrapper.expireAt - now).coerceAtLeast(0L) + tokenGrace.toMillis()
+        valueOps.set(tokenKeyInRedis(token), wrapper.jsonStr(gson), ttlMillis, TimeUnit.MILLISECONDS)
     }
 
     fun deleteTokenInRedis(token: String) {
-        val uid = getUidByToken(token)
-        zSetOps.remove(uid, tokenKeyInRedis(token))
-        stringRedisTemplate.delete(tokenKeyInRedis(token))
+        val wrapper = getTokenInRedisWrapper(token)
+        val uid = try {
+            getUidByToken(token)
+        } catch (e: Exception) {
+            PurpleLogger.current.d(TAG, "deleteTokenInRedis, ignore invalid token:${e.message}")
+            null
+        }
+        val tokenKey = tokenKeyInRedis(token)
+        if (uid != null) {
+            zSetOps.remove(uid, tokenKey)
+            wrapper?.deviceId?.let { setOps.remove(deviceTokenKey(uid, it), tokenKey) }
+        }
+        stringRedisTemplate.delete(tokenKey)
+    }
+
+    fun deleteAllTokensOfUid(uid: String) {
+        withUserLock(uid) {
+            val zsetKeys = zSetOps.range(uid, 0, -1)?.toList().orEmpty()
+            val deviceSetKeys = scanKeys("$DEVICE_TOKEN_PREFIX$uid:*")
+            val deviceMembers = deviceSetKeys.flatMap { setOps.members(it).orEmpty() }
+            val allKeys = (zsetKeys + deviceMembers).distinct()
+            revokeTokenKeys(uid, allKeys)
+            stringRedisTemplate.delete(uid)
+            deviceSetKeys.forEach { stringRedisTemplate.delete(it) }
+        }
+    }
+
+    /**
+     * 为已经签发的 access token 追加 refresh token。
+     */
+    fun createTokenBundle(
+        accessToken: String,
+        uid: String,
+        loginParams: LoginParams,
+        canMultiOnline: Boolean,
+        accessTtl: Duration = tokenTtl
+    ): AuthTokenBundle {
+        val now = System.currentTimeMillis()
+        val refreshToken = createRefreshToken(uid, loginParams, canMultiOnline, now)
+        return AuthTokenBundle(
+            accessToken = accessToken,
+            refreshToken = refreshToken,
+            accessExpiresAt = now + accessTtl.toMillis(),
+            refreshExpiresAt = now + refreshTtl.toMillis()
+        )
+    }
+
+    /**
+     * refresh token 一次性轮换：旧 refresh 立即失效。
+     */
+    fun refresh(refreshToken: String, accessTtl: Duration = tokenTtl): AuthTokenBundle {
+        val oldKey = refreshKey(refreshToken)
+        val json = valueOps.getAndDelete(oldKey)
+            ?: throw ApiDesignPermissionException("Refresh token is invalid or already used!", ApiDesignCode.ERROR_CODE_TOKEN_INVALID)
+        val data = runCatching { gson.fromJson(json, RefreshTokenData::class.java) }.getOrNull()
+            ?: throw ApiDesignPermissionException("Refresh token payload is broken!", ApiDesignCode.ERROR_CODE_TOKEN_INVALID)
+        val now = System.currentTimeMillis()
+        if (data.expireAt < now) {
+            throw ApiDesignPermissionException("Refresh token expired!", ApiDesignCode.ERROR_CODE_TOKEN_EXPIRED)
+        }
+        removeFromDeviceSets(data.uid, listOf(oldKey))
+        val loginParams = LoginParams(
+            account = data.account,
+            password = null,
+            signInDeviceInfo = data.deviceInfo,
+            signInLocation = data.signInLocation,
+            otpCode = null
+        )
+        val accessToken = generateTokenAndSaveToRedis(data.uid, loginParams, data.canMultiOnline, accessTtl)
+        val newRefresh = createRefreshToken(data.uid, loginParams, data.canMultiOnline, now)
+        return AuthTokenBundle(
+            accessToken = accessToken,
+            refreshToken = newRefresh,
+            accessExpiresAt = now + accessTtl.toMillis(),
+            refreshExpiresAt = now + refreshTtl.toMillis()
+        )
+    }
+
+    fun revokeRefreshToken(refreshToken: String) {
+        val key = refreshKey(refreshToken)
+        val json = valueOps.get(key)
+        if (json != null) {
+            val data = runCatching { gson.fromJson(json, RefreshTokenData::class.java) }.getOrNull()
+            data?.let { removeFromDeviceSets(it.uid, listOf(key)) }
+        }
+        valueOps.getAndDelete(key)
+    }
+
+    /**
+     * 撤销某台设备的全部 token。
+     */
+    fun deleteTokensOfDevice(uid: String, deviceId: String) {
+        withUserLock(uid) {
+            val key = deviceTokenKey(uid, deviceId)
+            val tokenKeys = setOps.members(key)?.toList().orEmpty()
+            revokeTokenKeys(uid, tokenKeys)
+            stringRedisTemplate.delete(key)
+        }
     }
 
     fun tokenExistInRedis(token: String): Boolean {
@@ -168,110 +369,214 @@ class TokenHelper(private val stringRedisTemplate: StringRedisTemplate) {
     }
 
     fun getTokenInRedisWrapper(token: String): TokenInRedisWrapper? {
-        if (!tokenExistInRedis(token))
+        if (!tokenExistInRedis(token)) {
             return null
-        val wrapperJson = valueOps.get(tokenKeyInRedis(token))
-        return gson.fromJson(wrapperJson, TokenInRedisWrapper::class.java)
-
+        }
+        val wrapperJson = valueOps.get(tokenKeyInRedis(token)) ?: return null
+        return try {
+            gson.fromJson(wrapperJson, TokenInRedisWrapper::class.java)
+        } catch (e: Exception) {
+            PurpleLogger.current.d(TAG, "getTokenInRedisWrapper, broken wrapper, remove it")
+            stringRedisTemplate.delete(tokenKeyInRedis(token))
+            null
+        }
     }
 
-    fun countToken(): Int {
-        return stringRedisTemplate.keys("$TOKEN_IN_REDIS_PREFIX*").size
-    }
+    fun countToken(): Int = scanKeys("$TOKEN_IN_REDIS_PREFIX*").size
 
     fun countNotExpireToken(): Int {
-        val keys = stringRedisTemplate.keys("$TOKEN_IN_REDIS_PREFIX*")
-        return keys.mapNotNull {
-            getTokenInRedisWrapper(it.substringAfter(TOKEN_IN_REDIS_PREFIX))?.isExpire == false
-        }.size
+        return scanKeys("$TOKEN_IN_REDIS_PREFIX*").count { key ->
+            getTokenInRedisWrapper(unWrapperTokenKeyInRedis(key))?.isExpire == false
+        }
     }
 
-    /**
-     * 更新用户对应的token集合，当token过期自动删除后删除用户下的token
-     */
     fun updateAllTokenInRedis() {
-        GlobalScope.launch(Dispatchers.Default) {
-            val uids = stringRedisTemplate.keys("U*")
-            if (uids.isEmpty())
-                return@launch
-            val tempTokenKeysRemove = mutableListOf<String>()
-            val tempUidsRemove = mutableListOf<String>()
-            for (uid in uids) {
-                if (!stringRedisTemplate.hasKey(uid)) {
-                    continue
-                }
-                val tokensForUid = zSetOps.range(uid, 0, Byte.MAX_VALUE.toLong())
-                if (tokensForUid == null) {
-                    continue
-                }
-                if (tokensForUid.isEmpty()) {
-                    tempUidsRemove.add(uid)
-                    continue
-                }
-                tempTokenKeysRemove.clear()
-                tokensForUid.forEach { tokenKey ->
-                    if (!stringRedisTemplate.hasKey(tokenKey)) {
-                        tempTokenKeysRemove.add(tokenKey)
-                    }
-                }
-                if (tempTokenKeysRemove.isNotEmpty())
-                    zSetOps.remove(uid, *tempTokenKeysRemove.toTypedArray())
+        val uids = scanKeys("$UID_KEY_PREFIX*")
+        if (uids.isEmpty()) {
+            return
+        }
+        val uidsToRemove = mutableListOf<String>()
+        for (uid in uids) {
+            if (stringRedisTemplate.type(uid) != DataType.ZSET) {
+                continue
             }
-            if (tempUidsRemove.isNotEmpty())
-                stringRedisTemplate.delete(tempUidsRemove)
+            val tokensForUid = zSetOps.range(uid, 0, -1)
+            if (tokensForUid.isNullOrEmpty()) {
+                uidsToRemove.add(uid)
+                continue
+            }
+            val stale = tokensForUid.filter { !stringRedisTemplate.hasKey(it) }
+            if (stale.isNotEmpty()) {
+                zSetOps.remove(uid, *stale.toTypedArray())
+            }
+        }
+        if (uidsToRemove.isNotEmpty()) {
+            stringRedisTemplate.delete(uidsToRemove)
         }
     }
 
     fun isTokenExpiredFlag(token: String): Boolean {
-        return getTokenInRedisWrapper(tokenKeyInRedis(token))?.isExpire == true
+        return getTokenInRedisWrapper(token)?.isExpire == true
     }
 
     fun tokenTradeIn(token: String, tokenTradeInParams: TokenTradeInParams): String {
-        val hasKey = stringRedisTemplate.hasKey(tokenKeyInRedis(token))
-        if (!hasKey)
-            throw ApiDesignPermissionException("Token not exist when trade-in!")
-        val tokenInRedisWrapper = getTokenInRedisWrapper(token)
-        if (tokenInRedisWrapper?.loginParams == null)//cannot be null
-            throw ApiDesignPermissionException("The login information corresponding to the token does not exist [this is rare]!")
-        val isAllFieldSame = tokenTradeInParams.compareToLoginParams(tokenInRedisWrapper.loginParams)
-        if (!isAllFieldSame)
-            throw ApiDesignPermissionException("The information does not correspond when changing a new token!")
-        val tokenExpireDuration = Duration.ofDays(30)
-        //token在过期后存在时间，由于定时任务扫描redis key和设置redis key 过期时间有时间间隔，所以此值存在误差
-        val tokenAfterExpireDuration = Duration.ofMinutes(15)
-        val calendar = Calendar.getInstance()
-        val now = calendar.time
-        calendar.set(Calendar.DAY_OF_YEAR, calendar.get(Calendar.DAY_OF_YEAR) + tokenExpireDuration.toDays().toInt())
-        calendar.set(Calendar.MINUTE, calendar.get(Calendar.MINUTE) + tokenAfterExpireDuration.toMinutes().toInt())
-        tokenInRedisWrapper.apply {
-            lastToken = token
-            createTime = now.time
-            expireAt = calendar.time.time
+        val uid = getUidByToken(token)
+        return withUserLock(uid) {
+            val tokenInRedisWrapper = getTokenInRedisWrapper(token)
+                ?: throw ApiDesignPermissionException(
+                    "Token not exist when trade-in!",
+                    ApiDesignCode.ERROR_CODE_TOKEN_NOT_FOUND
+                )
+            if (!tokenInRedisWrapper.isExpire) {
+                throw ApiDesignPermissionException("Token not expired!", ApiDesignCode.ERROR_CODE_TOKEN_NOT_EXPIRED)
+            }
+            val loginParams = tokenInRedisWrapper.loginParams
+                ?: throw ApiDesignPermissionException(
+                    "The login information corresponding to the token does not exist [this is rare]!"
+                )
+            if (!tokenTradeInParams.compareToLoginParams(loginParams)) {
+                throw ApiDesignPermissionException(
+                    "The information does not correspond when changing a new token!",
+                    ApiDesignCode.ERROR_CODE_TOKEN_TRADE_IN_MISMATCH
+                )
+            }
+            val now = Date()
+            val expiresAt = Date(now.time + tokenTtl.toMillis())
+            val newWrapper = TokenInRedisWrapper(
+                createTime = now.time,
+                expireAt = expiresAt.time,
+                lastToken = token,
+                canMultiOnline = tokenInRedisWrapper.canMultiOnline,
+                loginParams = loginParams,
+                deviceId = tokenInRedisWrapper.deviceId ?: resolveDeviceId(loginParams.signInDeviceInfo),
+                lastSeenAt = now.time,
+                lastIp = tokenInRedisWrapper.lastIp,
+                userAgent = tokenInRedisWrapper.userAgent
+            )
+            generateTokenInternal(uid, newWrapper, now, expiresAt, replacingToken = token)
         }
-        val newToken =
-            generateTokenAndSaveToRedis(getUidByToken(token), tokenInRedisWrapper, now, calendar.time)
-        stringRedisTemplate.delete(tokenKeyInRedis(token))
-        return newToken
     }
 
     fun getTokenInRedisIsExistByUids(uids: List<String>): Map<String, Boolean> {
         return uids.associate { uid ->
-            val uidMappedTokenInRedis = zSetOps.range(uid, 0, -1)
-            if (uidMappedTokenInRedis.isNullOrEmpty())
-                return@associate uid to false
-            for (tokenInRedis in uidMappedTokenInRedis) {
-                if (stringRedisTemplate.hasKey(tokenInRedis)) {
-                    return@associate uid to true
-                }
-            }
-            uid to false
+            val tokens = zSetOps.range(uid, 0, -1)
+            uid to (!tokens.isNullOrEmpty() && tokens.any { stringRedisTemplate.hasKey(it) })
         }
     }
 
-    fun generateAppToken(publicKey: String): String {
+    fun generateAppToken(publicKey: String, expiresAt: Date? = null): String {
         val privatePayload = mapOf("key" to publicKey)
-        return JWT.create()
-            .withPayload(privatePayload)
-            .sign(hmaC256)
+        val builder = JWT.create().withPayload(privatePayload)
+        if (expiresAt != null) {
+            builder.withExpiresAt(expiresAt)
+        }
+        return builder.sign(algorithm)
+    }
+
+    fun verifyAppToken(appToken: String): String? {
+        return try {
+            val decoded = jwtVerifier.verify(appToken)
+            decoded.getClaim("key").asString()?.takeIf { it.isNotBlank() }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun hashOps(): org.springframework.data.redis.core.HashOperations<String, String, String> = hashOps
+
+    private fun revokeTokenKeys(uid: String, tokenKeys: List<String>) {
+        if (tokenKeys.isEmpty()) {
+            return
+        }
+        stringRedisTemplate.delete(tokenKeys)
+        zSetOps.remove(uid, *tokenKeys.toTypedArray())
+        removeFromDeviceSets(uid, tokenKeys)
+    }
+
+    private fun removeFromDeviceSets(uid: String, tokenKeys: List<String>) {
+        if (tokenKeys.isEmpty()) {
+            return
+        }
+        scanKeys("$DEVICE_TOKEN_PREFIX$uid:*").forEach { setKey ->
+            setOps.remove(setKey, *tokenKeys.toTypedArray())
+        }
+    }
+
+    private fun deviceTokenKey(uid: String, deviceId: String): String {
+        return "$DEVICE_TOKEN_PREFIX$uid:${sha256Hex(deviceId).take(32)}"
+    }
+
+    private fun refreshKey(refreshToken: String): String {
+        return "$REFRESH_PREFIX${sha256Hex(refreshToken)}"
+    }
+
+    private fun createRefreshToken(
+        uid: String,
+        loginParams: LoginParams,
+        canMultiOnline: Boolean,
+        now: Long
+    ): String {
+        val raw = ByteArray(48).also { java.security.SecureRandom().nextBytes(it) }
+        val token = Base64.getUrlEncoder().withoutPadding().encodeToString(raw)
+        val data = RefreshTokenData(
+            uid = uid,
+            account = loginParams.account.orEmpty(),
+            deviceInfo = loginParams.signInDeviceInfo,
+            signInLocation = loginParams.signInLocation,
+            canMultiOnline = canMultiOnline,
+            deviceId = resolveDeviceId(loginParams.signInDeviceInfo),
+            createdAt = now,
+            expireAt = now + refreshTtl.toMillis()
+        )
+        val key = refreshKey(token)
+        valueOps.set(key, gson.toJson(data), refreshTtl.toMillis(), TimeUnit.MILLISECONDS)
+        val deviceKey = deviceTokenKey(uid, data.deviceId)
+        setOps.add(deviceKey, key)
+        stringRedisTemplate.expire(deviceKey, refreshTtl.toMillis(), TimeUnit.MILLISECONDS)
+        return token
+    }
+
+    private fun <T> withUserLock(uid: String, block: () -> T): T {
+        val lockKey = "$USER_LOCK_PREFIX$uid"
+        val lockValue = UUID.randomUUID().toString()
+        var acquired = false
+        for (i in 0 until 20) {
+            val result = valueOps.setIfAbsent(lockKey, lockValue, 5, TimeUnit.SECONDS)
+            if (result == true) {
+                acquired = true
+                break
+            }
+            Thread.sleep(25)
+        }
+        if (!acquired) {
+            throw ApiDesignPermissionException(
+                "Concurrent login operation, please retry later!",
+                ApiDesignCode.ERROR_CODE_RATE_LIMITED
+            )
+        }
+        return try {
+            block()
+        } finally {
+            runCatching {
+                stringRedisTemplate.execute(unlockScript, listOf(lockKey), lockValue)
+            }
+        }
+    }
+
+    private fun scanKeys(pattern: String): Set<String> {
+        val keys = mutableSetOf<String>()
+        val options = ScanOptions.scanOptions().match(pattern).count(1000).build()
+        stringRedisTemplate.scan(options).use { cursor ->
+            while (cursor.hasNext()) {
+                keys.add(cursor.next())
+            }
+        }
+        return keys
+    }
+
+    private fun sha256Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(input.toByteArray(StandardCharsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
     }
 }
