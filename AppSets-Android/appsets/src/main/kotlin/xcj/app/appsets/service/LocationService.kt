@@ -3,7 +3,6 @@ package xcj.app.appsets.service
 import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Intent
-import android.location.Criteria
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -25,25 +24,13 @@ class LocationService : Service() {
     @SuppressLint("MissingPermission")
     fun getLastLocation() {
         val locationManager = locationManager ?: return
-        val criteria = Criteria()
-        criteria.accuracy = Criteria.ACCURACY_FINE//高精度
-        criteria.isAltitudeRequired = false//不要求海拔
-        criteria.isBearingRequired = false//不要求方位
-        criteria.isCostAllowed = true//允许有花费
-        criteria.powerRequirement = Criteria.POWER_LOW//低功耗
-        val provider =
-            locationManager.getBestProvider(criteria, true) ?: LocationManager.GPS_PROVIDER
-        var location: Location? = null
-        var times = 0
-        do {
-            if (times > 4) {
-                break
+        val location = locationManager.getProviders(true)
+            .mapNotNull { provider ->
+                runCatching {
+                    locationManager.getLastKnownLocation(provider)
+                }.getOrNull()
             }
-            // 调用getLastKnownLocation()方法获取当前的位置信息
-            location = locationManager.getLastKnownLocation(provider)
-            times++
-        } while (location == null)
-
+            .maxByOrNull { it.time }
         if (location == null) {
             val locationUpdateListener = LocationListener {
                 binder?.geoLocation?.value = it
@@ -86,10 +73,11 @@ class LocationService : Service() {
     }
 
     fun removeLocationUpdateListener() {
-        val locationUpdateListener = locationUpdateListener
-        if (locationUpdateListener != null) {
+        val locationUpdateListener = locationUpdateListener ?: return
+        runCatching {
             locationManager?.removeUpdates(locationUpdateListener)
         }
+        this.locationUpdateListener = null
     }
 
     @SuppressLint("MissingPermission")
@@ -102,6 +90,12 @@ class LocationService : Service() {
     }
 
     override fun onDestroy() {
+        // The LocationManager is a system service: it keeps the listener (and through
+        // it this Service) alive until the update is removed.
+        removeLocationUpdateListener()
+        executors?.shutdown()
+        executors = null
+        binder = null
         super.onDestroy()
     }
 

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -46,13 +47,31 @@ fun WebSheetContent(title: String?, url: String) {
                 fontWeight = FontWeight.Medium
             )
             Spacer(modifier = Modifier.height(8.dp))
+            val targetUrl = remember(title, url) { urlOverrider(title, url) }
             AndroidView(
                 modifier = Modifier.background(MaterialTheme.colorScheme.surface),
-                factory = ::webViewProvider
-            ) {
-                val overrideUrl = urlOverrider(title, url)
-                it.loadUrl(overrideUrl)
-            }
+                factory = ::webViewProvider,
+                update = { webView ->
+                    // Loading on every recomposition restarted the page and kept the
+                    // whole Compose tree from settling; only load when the target
+                    // changed.
+                    if (webView.tag != targetUrl) {
+                        webView.tag = targetUrl
+                        webView.loadUrl(targetUrl)
+                    }
+                },
+                onRelease = { webView ->
+                    // WebViews hold the Activity context (and native resources), so a
+                    // WebView that is dropped without destroy() keeps the Activity
+                    // alive. This was the main leak in the app.
+                    runCatching {
+                        webView.stopLoading()
+                        (webView.parent as? ViewGroup)?.removeView(webView)
+                        webView.webViewClient = WebViewClient()
+                        webView.destroy()
+                    }
+                }
+            )
         }
     }
 }

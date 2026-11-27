@@ -1,15 +1,9 @@
 package xcj.app.starter.android.ktx
 
 import android.app.Activity
-import android.app.Application
-import android.app.Service
-import android.content.BroadcastReceiver
-import android.content.ComponentName
-import android.content.ContentProvider
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.MediaStore
@@ -22,46 +16,6 @@ import xcj.app.starter.android.util.model.MediaStoreDataUri
 import xcj.app.starter.util.ByteUtil
 
 private const val TAG = "ContextKTX"
-
-/**
- * 扩展context, 用于获取Manifests.xml文件中定义的元数据meta-data
- * BroadcastReceiver获取方式由另外的方法
- */
-fun <T> T.getMetaData(key: String): Any? {
-    return when (this) {
-        is Application -> {
-            packageManager.getApplicationInfo(
-                packageName,
-                PackageManager.GET_META_DATA
-            ).metaData.get(key)
-        }
-
-        is Activity -> {
-            packageManager.getActivityInfo(
-                componentName,
-                PackageManager.GET_META_DATA
-            ).metaData.get(key)
-        }
-
-        is Service -> {
-            packageManager.getServiceInfo(
-                ComponentName.unflattenFromString(
-                    this::class.simpleName ?: ""
-                )!!, PackageManager.GET_META_DATA
-            ).metaData.get(key)
-        }
-
-        is ContentProvider -> {
-            null
-        }
-
-        is BroadcastReceiver -> {
-            null
-        }
-
-        else -> null
-    }
-}
 
 /**
  * @param mediaType MediaStore支持的类型

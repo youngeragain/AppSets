@@ -16,7 +16,7 @@ import xcj.app.appsets.util.ktx.toast
 import xcj.app.compose_share.dynamic.ComposeLifecycleAware
 import xcj.app.starter.android.ktx.startWithHttpSchema
 import xcj.app.starter.android.util.PurpleLogger
-import xcj.app.starter.server.requestRaw
+import xcj.app.appsets.server.requestRaw
 
 class AppCreationUseCase(
     private val appSetsRepository: AppSetsRepository,

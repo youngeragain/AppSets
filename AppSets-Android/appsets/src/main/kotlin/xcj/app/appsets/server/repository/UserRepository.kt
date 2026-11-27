@@ -344,6 +344,7 @@ class UserRepository(private val userApi: UserApi) {
         private const val TAG = "UserRepository"
         private var INSTANCE: UserRepository? = null
 
+        @Synchronized
         fun getInstance(): UserRepository {
             if (INSTANCE == null) {
                 val api = ApiProvider.provide(UserApi::class.java)

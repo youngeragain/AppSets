@@ -18,6 +18,7 @@ import xcj.app.appsets.im.message.IMMessage
 import xcj.app.appsets.im.message.ImageMessage
 import xcj.app.appsets.im.message.LocationMessage
 import xcj.app.appsets.im.message.LocationMessageMetadata
+import xcj.app.appsets.im.message.MessageSendInfo
 import xcj.app.appsets.im.message.MessageSending
 import xcj.app.appsets.im.message.MusicMessage
 import xcj.app.appsets.im.message.StringMessageMetadata
@@ -185,22 +186,24 @@ object IMMessageGenerator {
     ): StringMessageMetadata {
         val urlEndpoint = UUID.randomUUID().toString()
 
-        LocalFileIO.current.progressObserver = object : FileIO.ProgressObserver {
+        // Progress is tracked per endpoint so concurrent uploads do not overwrite each
+        // other's observer.
+        LocalFileIO.current.registerProgressObserver(object : FileIO.ProgressObserver {
             override fun id(): String {
                 return urlEndpoint
             }
 
             override fun onProgress(id: String, total: Long, current: Long) {
-                val progress = current.toFloat() / total.toFloat()
-                /*val messageSendInfo = imageMessage.messageSending.sendInfoState.value
-                if (messageSendInfo != null) {
-                    val newMessageSendInfo = messageSendInfo.copy(progress = progress)
-                    imageMessage.messageSending.updateSendInfo(newMessageSendInfo)
-                }*/
+                // Delivery progress is not surfaced per message yet; the observer is
+                // registered so future UI can subscribe without clobbering others.
             }
+        })
+        try {
+            uploadContent(context, session, inputSelector, content, urlEndpoint)
+        } finally {
+            // Never keep the observer alive when the upload failed.
+            LocalFileIO.current.unregisterProgressObserver(urlEndpoint)
         }
-
-        uploadContent(context, session, inputSelector, content, urlEndpoint)
 
         val description = getContentName(context, content)
         val messageMetadata = StringMessageMetadata(
@@ -405,7 +408,14 @@ object IMMessageGenerator {
         val fromUserInfo = LocalAccountManager.userInfo
         val messageFromInfo =
             MessageFromInfo(fromUserInfo.uid, fromUserInfo.bioName, fromUserInfo.avatarUrl)
+                .apply { bioUrl = fromUserInfo.bioUrl }
+        if (messageFromInfo.bioUrl == null) {
+            // The account's avatar may not have been mapped yet (for example right
+            // after login); resolve it so sent messages render the sender avatar.
+            PictureUrlMapper.mapPictureUrl(messageFromInfo)
+        }
         val messageToInfo = MessageToInfo.Companion.fromImObj(session.imObj)
+            .apply { bioUrl = session.imObj.bio.bioUrl }
         val messageSending = MessageSending()
         val imMessage = when (inputSelector) {
             InputSelector.IMAGE -> {
@@ -604,6 +614,15 @@ object IMMessageGenerator {
         val messageMetadataString = flatImMessage.content
         val messageType = flatImMessage.messageType
 
+        // Repositories can pass a bio whose avatar was never signed (for example
+        // the restored account or a user saved before the COS layer was ready).
+        if (messageFromInfo.bioUrl == null) {
+            PictureUrlMapper.mapPictureUrl(messageFromInfo)
+        }
+        if (messageToInfo.bioUrl == null) {
+            PictureUrlMapper.mapPictureUrl(messageToInfo)
+        }
+
         val imMessage = generateImMessage(
             messageType,
             messageMetadataString,
@@ -616,6 +635,18 @@ object IMMessageGenerator {
 
         PurpleLogger.current.d(TAG, "generateByLocalDb, final imMessage:$imMessage")
         PictureUrlMapper.mapPictureUrl(imMessage)
+        if (imMessage != null && flatImMessage.status != MessageStatus.SENT) {
+            // Restore the outbox state so a failed message still shows the failure and
+            // can be retried after a restart.
+            imMessage.messageSending = MessageSending().apply {
+                updateSendInfo(
+                    MessageSendInfo(
+                        isSent = false,
+                        failureReason = flatImMessage.failureReason
+                    )
+                )
+            }
+        }
         return imMessage
     }
 

@@ -13,14 +13,8 @@ class DesignHostnameVerifier : HostnameVerifier {
 
     override fun verify(hostname: String, session: SSLSession): Boolean {
         PurpleLogger.current.d(TAG, "hostnameVerifier:${hostname}")
-        if (ModuleConfig.moduleConfiguration.apiUrl.isEmpty()) {
-            if (hostname == ModuleConfig.moduleConfiguration.apiHost) {
-                return true
-            }
-        } else {
-            if (hostname == ModuleConfig.moduleConfiguration.apiUrl) {
-                return true
-            }
+        if (hostname == ModuleConfig.moduleConfiguration.apiHost) {
+            return true
         }
 
         return OkHostnameVerifier.verify(hostname, session)

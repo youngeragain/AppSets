@@ -47,7 +47,7 @@ class PurpleLoggerForIOS {
     private func logLevel(_ level: String, tag: String, message: String, error: Error? = nil) {
         let currentDate = Date()
         let formattedDate = dateFormatter.string(from: currentDate)
-        print("[\(formattedDate)] [\(level)] \(alignTagLength(tag)): \(message)")
+        DLog("[\(formattedDate)] [\(level)] \(alignTagLength(tag)): \(message)")
     }
     
     private func alignTagLength(_ tag:String, align:Bool = true) -> String {
@@ -56,5 +56,13 @@ class PurpleLoggerForIOS {
         }
         return tag
     }
+    
+    func DLog(_ message: String, file: String = #file, function: String = #function, line: Int = #line) {
+        #if DEBUG
+        let fileName = (file as NSString).lastPathComponent
+        print("[\(fileName):\(line)] \(function) - \(message)")
+        #endif
+    }
+
 }
 

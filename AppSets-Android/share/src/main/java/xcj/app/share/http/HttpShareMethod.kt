@@ -3,12 +3,15 @@ package xcj.app.share.http
 import AppSetsShareClientPreSendSheetContent
 import AppSetsSharePinSheetContent
 import android.net.Network
+import android.net.wifi.WifiManager
+import android.content.Context.WIFI_SERVICE
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import xcj.app.compose_share.ui.viewmodel.VisibilityComposeStateViewModel.Companion.bottomSheetState
@@ -76,6 +79,10 @@ class HttpShareMethod : ShareMethod(),
     private val shareRepository = ShareRepository()
 
     private var discovery: Discovery? = null
+    private var multicastLock: WifiManager.MulticastLock? = null
+    private val discoveryLock = Any()
+    private var lastDiscoveryAddresses: Set<String> = emptySet()
+    private var discoveryRestartJob: Job? = null
 
     private var serverBootStrap: ServerBootStrap? = null
 
@@ -117,10 +124,34 @@ class HttpShareMethod : ShareMethod(),
 
     override fun onAvailable(network: Network) {
         super.onAvailable(network)
+        scheduleDiscoveryRefresh()
     }
 
     override fun onLost(network: Network) {
         super.onLost(network)
+    }
+
+    /**
+     * When Wi-Fi changes (SSID/hotspot), the existing JmDNS sockets are bound
+     * to the old interface and discover nothing. Restart discovery on the new
+     * local addresses after a short debounce.
+     */
+    private fun scheduleDiscoveryRefresh() {
+        discoveryRestartJob?.cancel()
+        discoveryRestartJob = activity.lifecycleScope.launch {
+            delay(1500)
+            if (serverBootStateInfoState.value !is ServerBootStateInfo.Booted) {
+                return@launch
+            }
+            val addresses = NetworkUtil.getAllAvailableLocalInetAddresses()
+                .filter { it.first is Inet4Address }
+            val addressKeys = addresses.mapNotNull { it.first.hostAddress }.toSet()
+            if (addressKeys.isEmpty() || addressKeys == lastDiscoveryAddresses) {
+                return@launch
+            }
+            serverBootStateInfoState.value = makeBootedInfo(addresses)
+            startDiscoveryService(addresses)
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.O)
@@ -254,14 +285,19 @@ class HttpShareMethod : ShareMethod(),
 
     private suspend fun stopDiscoveryService() {
         PurpleLogger.current.d(TAG, "stopDiscoveryService")
+        discoveryRestartJob?.cancel()
+        discoveryRestartJob = null
         discovery?.stopService()
+        discovery = null
+        releaseMulticastLock()
     }
 
     override fun discovery() {
         activity.lifecycleScope.launch {
             viewModel.updateIsDiscoveringState(true)
             discovery?.startDiscovery()
-            delay(2000)
+            // BonjourDiscovery polls a few times after the first query.
+            delay(5000)
             viewModel.updateIsDiscoveringState(false)
         }
     }
@@ -269,7 +305,13 @@ class HttpShareMethod : ShareMethod(),
     private suspend fun startDiscoveryService(inetAddresses: List<Pair<InetAddress, NetworkInterface>>) {
         PurpleLogger.current.d(TAG, "startDiscoveryService")
         viewModel.updateIsDiscoveringState(true)
-        // 创建 JmDNS 实例
+        discoveryRestartJob?.cancel()
+        discoveryRestartJob = null
+        // Replace any previous registration before creating new JmDNS
+        // instances on the same interfaces.
+        runCatching { discovery?.stopService() }
+        discovery = null
+        acquireMulticastLock()
         val inetAddresses = inetAddresses.mapNotNull {
             if (it.first is Inet4Address) {
                 it.first
@@ -277,52 +319,71 @@ class HttpShareMethod : ShareMethod(),
                 null
             }
         }
+        lastDiscoveryAddresses = inetAddresses.mapNotNull { it.hostAddress }.toSet()
         val bonjourDiscovery = BonjourDiscovery(this)
         discovery = bonjourDiscovery
         bonjourDiscovery.startService(inetAddresses)
-        delay(2000)
+        bonjourDiscovery.startDiscovery()
+        delay(5000)
         viewModel.updateIsDiscoveringState(false)
     }
 
-    fun notifyShareDeviceRemovedOnDiscovery(
-        discoveryEndpoint: DiscoveryEndpoint,
-        shareDeviceList: MutableList<HttpShareDevice>,
-    ) {
-        PurpleLogger.current.d(
-            TAG,
-            "notifyShareDeviceRemovedOnDiscovery, discoveryEndpoint:$discoveryEndpoint, " +
-                    "shareDeviceList:$shareDeviceList"
-        )
+    private fun acquireMulticastLock() {
+        if (multicastLock?.isHeld == true) {
+            return
+        }
+        runCatching {
+            val wifiManager =
+                activity.applicationContext.getSystemService(WIFI_SERVICE) as? WifiManager
+            multicastLock = wifiManager?.createMulticastLock("appsets-share-mdns")?.apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+            PurpleLogger.current.d(TAG, "acquireMulticastLock, held:${multicastLock?.isHeld}")
+        }.onFailure {
+            PurpleLogger.current.d(TAG, "acquireMulticastLock failed:${it.message}")
+        }
+    }
 
-        val newShareDeviceList = mutableListOf<HttpShareDevice>()
-        val shareDeviceListInDiscoveryEndpointRawNameMap =
-            shareDeviceList.associateBy { it.deviceName.rawName }
+    private fun releaseMulticastLock() {
+        runCatching {
+            multicastLock?.let { lock ->
+                if (lock.isHeld) {
+                    lock.release()
+                }
+            }
+        }.onFailure {
+            PurpleLogger.current.d(TAG, "releaseMulticastLock failed:${it.message}")
+        }
+        multicastLock = null
+    }
 
-        val oldShareDeviceList =
-            viewModel.shareDeviceListState.value.filterIsInstance<HttpShareDevice>()
-        val oldShareDeviceListJmdnsMap = oldShareDeviceList.groupBy { it.discoveryEndPoint }
-        val notDiscoveryEndpointShareDeviceList =
-            oldShareDeviceListJmdnsMap.filter { it.key?.endpointHash() != discoveryEndpoint.endpointHash() }
-                .flatMap { it.value }
-        newShareDeviceList.addAll(notDiscoveryEndpointShareDeviceList)
-
-        oldShareDeviceListJmdnsMap[discoveryEndpoint]?.forEach {
-            if (shareDeviceListInDiscoveryEndpointRawNameMap.containsKey(it.deviceName.rawName)) {
-                newShareDeviceList.add(it)
+    fun notifyShareDeviceRemovedOnDiscovery(rawName: String) {
+        synchronized(discoveryLock) {
+            PurpleLogger.current.d(
+                TAG,
+                "notifyShareDeviceRemovedOnDiscovery, rawName:$rawName"
+            )
+            val oldShareDeviceList = viewModel.shareDeviceListState.value
+            val newShareDeviceList =
+                oldShareDeviceList.filterNot { it.deviceName.rawName == rawName }
+            if (newShareDeviceList.size != oldShareDeviceList.size) {
+                viewModel.updateShareDeviceListState(newShareDeviceList)
             }
         }
-        viewModel.updateShareDeviceListState(newShareDeviceList)
     }
 
     fun notifyShareDeviceFoundOnDiscovery(
         discoveryEndpoint: DiscoveryEndpoint,
         shareDeviceList: List<HttpShareDevice>,
     ) {
-        PurpleLogger.current.d(
-            TAG,
-            "notifyShareDeviceFoundOnDiscovery, discoveryEndpoint:$discoveryEndpoint, shareDeviceList:$shareDeviceList"
-        )
-        viewModel.updateShareDeviceListWithDiff(this@HttpShareMethod, shareDeviceList)
+        synchronized(discoveryLock) {
+            PurpleLogger.current.d(
+                TAG,
+                "notifyShareDeviceFoundOnDiscovery, discoveryEndpoint:$discoveryEndpoint, shareDeviceList:$shareDeviceList"
+            )
+            viewModel.updateShareDeviceListWithDiff(this@HttpShareMethod, shareDeviceList)
+        }
     }
 
     override fun onContentReceived(content: Any) {

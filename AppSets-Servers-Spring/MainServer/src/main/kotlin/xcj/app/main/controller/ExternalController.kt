@@ -17,6 +17,7 @@ class ExternalController(
 ) {
 
     @ApiDesignPermission.VersionRequired(200)
+    @ApiDesignPermission.LoginRequired
     @ApiDesignPermission.SpecialRequired(ApiDesignKeys.TOKEN_MD5)
     @ApiDesignPermission.SpecialRequired(ApiDesignKeys.APP_TOKEN_MD5)
     @RequestMapping("external/object-storage/config/{duration}")

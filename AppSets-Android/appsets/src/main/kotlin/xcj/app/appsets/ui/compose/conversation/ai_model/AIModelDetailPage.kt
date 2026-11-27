@@ -67,7 +67,7 @@ fun AIModelDetailPage(
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     Text(
-                        text = aiModelInfo.bioName ?: "",
+                        text = aiModelInfo.bioName,
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold
                     )

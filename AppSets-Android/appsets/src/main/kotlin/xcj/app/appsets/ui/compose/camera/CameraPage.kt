@@ -1,8 +1,6 @@
 package xcj.app.appsets.ui.compose.camera
 
 import android.app.Activity
-import androidx.camera.core.ImageAnalysis.COORDINATE_SYSTEM_VIEW_REFERENCED
-import androidx.camera.mlkit.vision.MlKitAnalyzer
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,9 +38,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
 import kotlinx.coroutines.launch
 import xcj.app.appsets.ui.compose.LocalUseCaseOfQRCode
 import xcj.app.appsets.ui.compose.custom_component.DesignBackButton
@@ -93,28 +88,14 @@ fun CameraContent(
     val scannedQRCodeInfo by qrCodeUseCase.scannedQRCodeInfo
 
     DisposableEffect(Unit) {
-        val options = BarcodeScannerOptions.Builder()
-            .setBarcodeFormats(Barcode.FORMAT_QR_CODE)
-            .build()
-        val barcodeScanner = BarcodeScanning.getClient(options)
-        val mlKitAnalyzer = MlKitAnalyzer(
-            listOf(barcodeScanner),
-            COORDINATE_SYSTEM_VIEW_REFERENCED,
-            ContextCompat.getMainExecutor(context)
-        ) { result: MlKitAnalyzer.Result ->
-            val barcodeResults = result.getValue(barcodeScanner)
-            if ((barcodeResults == null) ||
-                (barcodeResults.isEmpty()) ||
-                (barcodeResults.first() == null)
-            ) {
-                cameraComponents.clearOverlayIfNeeded()
-                return@MlKitAnalyzer
-            }
-            if(context is Activity){
-                viewModel.updateCode(context, barcodeResults[0])
+        val barcodeAnalyzer = BarcodeAnalyzer(
+            callbackExecutor = ContextCompat.getMainExecutor(context)
+        ) { rawValue ->
+            if (context is Activity) {
+                viewModel.updateCode(context, rawValue)
             }
         }
-        cameraComponents.setImageAnalysisAnalyzer(mlKitAnalyzer)
+        cameraComponents.setImageAnalysisAnalyzer(barcodeAnalyzer)
         onDispose {
             cameraComponents.close()
         }

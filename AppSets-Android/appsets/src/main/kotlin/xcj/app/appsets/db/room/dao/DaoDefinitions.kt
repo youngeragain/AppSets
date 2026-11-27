@@ -14,4 +14,6 @@ interface DaoDefinitions {
 
     fun userRelationDao(): UserRelationDao
 
+    fun agentProfileDao(): AgentProfileDao
+
 }

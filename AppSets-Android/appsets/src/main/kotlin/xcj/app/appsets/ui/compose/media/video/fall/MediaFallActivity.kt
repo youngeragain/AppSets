@@ -1,5 +1,6 @@
 package xcj.app.appsets.ui.compose.media.video.fall
 
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -16,6 +17,7 @@ class MediaFallActivity : DesignFragmentActivity() {
 
     private val viewModel: MediaFallViewModel by viewModels<MediaFallViewModel>()
 
+    @Suppress("UNCHECKED_CAST")
     override fun <V : ViewModel> requireViewModel(): V? {
         return viewModel as? V
     }
@@ -53,6 +55,14 @@ class MediaFallActivity : DesignFragmentActivity() {
                 viewModel.onActivityCreated(this@MediaFallActivity)
             }
         }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        viewModel.setPictureInPictureMode(isInPictureInPictureMode)
     }
 
     override fun onDestroy() {

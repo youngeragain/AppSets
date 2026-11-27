@@ -8,6 +8,8 @@ import android.util.Log
 import android.util.Size
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
@@ -44,8 +46,16 @@ class CameraStreamManager(
             val inputSurface = encoder?.createInputSurface() ?: return@addListener
             encoder?.start()
 
+            val resolutionSelector = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        Size(width, height),
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                    )
+                )
+                .build()
             val preview = Preview.Builder()
-                .setTargetResolution(Size(width, height))
+                .setResolutionSelector(resolutionSelector)
                 .build()
 
             preview.setSurfaceProvider { request ->

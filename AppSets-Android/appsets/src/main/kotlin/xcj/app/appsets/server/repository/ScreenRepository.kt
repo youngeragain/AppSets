@@ -49,6 +49,7 @@ class ScreenRepository(
 
         private var INSTANCE: ScreenRepository? = null
 
+        @Synchronized
         fun getInstance(): ScreenRepository {
             if (INSTANCE == null) {
                 val api = ApiProvider.provide(UserApi::class.java)

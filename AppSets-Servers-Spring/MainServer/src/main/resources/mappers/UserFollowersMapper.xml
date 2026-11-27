@@ -28,7 +28,7 @@
         user_followers_2022
         WHERE
         uid=#{uid} AND
-        follower_uid=${followerUid}
+        follower_uid=#{followerUid}
     </delete>
 
     <select id="getFollowersByUserId" resultType="xcj.app.main.model.res.UserInfoRes">

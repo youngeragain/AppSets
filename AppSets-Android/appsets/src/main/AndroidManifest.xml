@@ -60,7 +60,6 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING" />
 
@@ -74,11 +73,6 @@
         android:theme="@style/Theme.AppSets"
         android:usesCleartextTraffic="true"
         tools:targetApi="tiramisu">
-        <service
-            android:name=".service.DataSyncService"
-            android:enabled="true"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
         <service
             android:name=".service.IMService"
             android:enabled="true"
@@ -154,14 +148,15 @@
             android:label="@string/title_activity_camera_compose" />
         <activity
             android:name=".ui.compose.media.video.single.MediaPlaybackActivity"
-            android:configChanges="uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="false"
             android:launchMode="singleTask" />
         <activity
             android:name=".ui.compose.media.video.fall.MediaFallActivity"
-            android:configChanges="uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"
             android:exported="false"
-            android:launchMode="singleInstancePerTask" />
+            android:launchMode="singleInstancePerTask"
+            android:supportsPictureInPicture="true" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

@@ -38,6 +38,7 @@ class MainActivity : DesignComponentActivity() {
         null
     private val viewModel by viewModels<MainViewModel>()
 
+    @Suppress("UNCHECKED_CAST")
     override fun <V : ViewModel> requireViewModel(): V? {
         return viewModel as? V
     }
@@ -68,6 +69,7 @@ class MainActivity : DesignComponentActivity() {
         )
     }
 
+    @Suppress("UNCHECKED_CAST")
     override fun <I, C : ActivityResultContract<I, *>> getActivityResultLauncher(
         contractClass: Class<C>,
         requestPrams: Any?
@@ -119,9 +121,11 @@ class MainActivity : DesignComponentActivity() {
         return onBackInvokedDispatcher
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
+    override fun onDesignActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?,
+    ) {
         viewModel.dispatchActivityResult(this, requestCode, resultCode, data)
     }
 

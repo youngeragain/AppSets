@@ -25,6 +25,7 @@ import io.netty.handler.codec.http.multipart.HttpPostRequestDecoder
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.starter.util.ContentType
 import xcj.app.web.webserver.base.ContentUploadN
+import xcj.app.web.webserver.base.RecentRequestIds
 import xcj.app.web.webserver.interfaces.ComponentsProvider
 import xcj.app.web.webserver.interfaces.ListenersProvider
 
@@ -288,8 +289,11 @@ class ComposedApiWebHandler(
             if (decoder.isMultipart) {
                 val shareDirPath = componentsProvider?.provideShareDirPath()
                 defaultHttpDataFactory.setBaseDir(shareDirPath)
+                RecentRequestIds.initialize(shareDirPath)
 
                 val contentUploadN = ContentUploadN()
+                contentUploadN.contentId =
+                    httpRequest.headers().get("content_id")
 
                 httpRequestWrapper.contentUploadN = contentUploadN
                 if (HttpUtil.isContentLengthSet(httpRequest)) {

@@ -9,8 +9,9 @@ class App : DesignApplication() {
     }
 
     override fun purpleBootstrap(isTest: Boolean) {
-        val isTestOverride = true//ModuleConfig.isTest
-        super.purpleBootstrap(isTestOverride)
+        // Logging is disabled by default and can be enabled from Settings > Log.
+        // Do not force the framework logger on just because this is a debug build.
+        super.purpleBootstrap(false)
     }
 }
 

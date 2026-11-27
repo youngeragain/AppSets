@@ -8,7 +8,7 @@ import xcj.app.appsets.db.room.repository.UserInfoRepository
 import xcj.app.appsets.server.repository.UserRepository
 import xcj.app.appsets.usecase.RelationsUseCase
 import xcj.app.starter.android.util.PurpleLogger
-import xcj.app.starter.server.request
+import xcj.app.appsets.server.request
 
 class ServerSyncWorker(
     context: Context,
@@ -16,24 +16,32 @@ class ServerSyncWorker(
 ) : CoroutineWorker(context, params) {
     companion object {
         private const val TAG = "ServerSyncWorker"
+        private const val MAX_RETRY_COUNT = 3
     }
 
     override suspend fun doWork(): Result {
         PurpleLogger.current.d(TAG, "doWork, thread:${Thread.currentThread()}")
-        val conditions = inputData.getString("conditions")
+        val conditions = inputData.getString(DataSyncScheduler.KEY_CONDITIONS)
         PurpleLogger.current.d(TAG, "doWork, conditions:${conditions}")
 
         if (conditions.isNullOrEmpty()) {
             return Result.failure()
         }
-        var hasSingleCondition = false
-        if (conditions.contains("friends")) {
-            hasSingleCondition = true
+        val syncFriends = conditions.contains(DataSyncScheduler.CONDITIONS_FRIENDS)
+        val syncGroups = conditions.contains(DataSyncScheduler.CONDITIONS_GROUPS)
+        if (!syncFriends && !syncGroups) {
+            return Result.failure()
+        }
+
+        if (syncFriends) {
             val friends = request {
                 UserRepository.getInstance().getFriends()
             }.getOrNull()
             PurpleLogger.current.d(TAG, "doWork, friends:$friends")
-            if (!friends.isNullOrEmpty()) {
+            if (friends == null) {
+                return retryOrFail()
+            }
+            if (friends.isNotEmpty()) {
                 PurpleLogger.current.d(TAG, "doWork, add friends to local room db")
                 UserInfoRepository.getInstance().addRelatedUserInfoList(friends)
                 RelationsUseCase.getInstance()
@@ -41,13 +49,15 @@ class ServerSyncWorker(
             }
         }
 
-        if (conditions.contains("groups")) {
-            hasSingleCondition = true
+        if (syncGroups) {
             val groups = request {
                 UserRepository.getInstance().getChatGroups()
             }.getOrNull()
             PurpleLogger.current.d(TAG, "doWork, groups:$groups")
-            if (!groups.isNullOrEmpty()) {
+            if (groups == null) {
+                return retryOrFail()
+            }
+            if (groups.isNotEmpty()) {
                 val groupIdMap = mutableMapOf<String, Set<String>?>()
                 groups.forEach {
                     groupIdMap[it.groupId] =
@@ -58,9 +68,14 @@ class ServerSyncWorker(
                 RelationsUseCase.getInstance().initRelatedGroupsFromServer(groupIdMap)
             }
         }
-        if (hasSingleCondition) {
-            return Result.success()
+        return Result.success()
+    }
+
+    private fun retryOrFail(): Result {
+        return if (runAttemptCount < MAX_RETRY_COUNT) {
+            Result.retry()
+        } else {
+            Result.failure()
         }
-        return Result.failure()
     }
 }

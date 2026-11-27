@@ -1,10 +1,11 @@
 package xcj.app.appsets.db.room.dao
 
 import androidx.room.Dao
-import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Upsert
 import xcj.app.appsets.db.room.AppDatabase
 import xcj.app.appsets.db.room.entity.FlatImMessage
+import xcj.app.appsets.im.MessageStatus
 import xcj.app.appsets.purple_module.ModuleConstant
 import xcj.app.starter.android.ModuleHelper
 import xcj.app.starter.android.util.PurpleLogger
@@ -13,8 +14,30 @@ import xcj.app.starter.foundation.Identifiable
 @Dao
 interface FlatImMessageDao {
 
-    @Insert
+    /**
+     * Upsert instead of a plain insert: the same message id is written more than once
+     * (outbox row -> sent row, echo from the broker, retry), and a plain @Insert
+     * aborted with a constraint exception and silently dropped the update.
+     */
+    @Upsert
     suspend fun addFlatImMessage(flatImMessage: FlatImMessage)
+
+    @Query("select * from flatimmessage where id=:id limit 1")
+    suspend fun getFlatImMessageById(id: String): FlatImMessage?
+
+    /** Outbox: everything that has not been delivered yet, oldest first. */
+    @Query("select * from flatimmessage where status != :sentStatus order by timestamp asc")
+    suspend fun getPendingImMessages(sentStatus: String = MessageStatus.SENT): List<FlatImMessage>
+
+    @Query(
+        "update flatimmessage set status=:status, attempts=:attempts, failureReason=:failureReason where id=:id"
+    )
+    suspend fun updateImMessageStatus(
+        id: String,
+        status: String,
+        attempts: Int,
+        failureReason: String?,
+    )
 
     /**
      * 查询用户发的所有消息
@@ -35,6 +58,19 @@ interface FlatImMessageDao {
         limit: Int,
         offset: Int,
     ): List<FlatImMessage>
+
+    @Query(
+        "select * from flatimmessage where toType='agent' and (toId=:agentId or uid=:agentId) " +
+                "order by timestamp desc limit :limit offset :offset"
+    )
+    suspend fun getFlatImMessageByAgentId(
+        agentId: String,
+        limit: Int,
+        offset: Int,
+    ): List<FlatImMessage>
+
+    @Query("delete from flatimmessage where toType='agent' and (toId=:agentId or uid=:agentId)")
+    suspend fun deleteFlatImMessagesByAgentId(agentId: String)
 
     companion object {
 

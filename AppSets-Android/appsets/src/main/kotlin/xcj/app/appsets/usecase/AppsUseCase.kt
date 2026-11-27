@@ -11,7 +11,7 @@ import xcj.app.compose_share.dynamic.ComposeLifecycleAware
 import xcj.app.io.components.ObjectUploadOptions
 import xcj.app.io.compress.ICompressor
 import xcj.app.starter.android.util.PurpleLogger
-import xcj.app.starter.server.request
+import xcj.app.appsets.server.request
 import kotlin.math.abs
 
 class AppsUseCase(
@@ -49,9 +49,16 @@ class AppsUseCase(
         if (centerPageState is AppCenterPageUIState.LoadSuccess) {
             return
         }
-        request {
+        var result = request {
             appSetsRepository.getIndexApplications()
-        }.onSuccess { loadedCategoryApps ->
+        }
+        if (result.isFailure) {
+            delay(1000)
+            result = request {
+                appSetsRepository.getIndexApplications()
+            }
+        }
+        result.onSuccess { loadedCategoryApps ->
             val loadingState = centerPageState as AppCenterPageUIState.Loading
             val loadingCategoryApps = loadingState.apps
             val loadingAppsCount =
@@ -79,6 +86,8 @@ class AppsUseCase(
             }
             this@AppsUseCase.appCenterPageUIState.value =
                 AppCenterPageUIState.LoadSuccess(loadedCategoryApps)
+        }.onFailure {
+            PurpleLogger.current.e(TAG, "loadHomeApplications failed:${it.message}")
         }
     }
 
@@ -109,8 +118,8 @@ class AppsUseCase(
         centerState.apps.forEach {
             for (app in it.applications) {
                 if (app.appId == application.appId) {
-                    PurpleLogger.current.d(TAG, "findApplicationById, found:$application")
-                    return application
+                    PurpleLogger.current.d(TAG, "findApplicationById, found:$app")
+                    return app
                 }
             }
         }

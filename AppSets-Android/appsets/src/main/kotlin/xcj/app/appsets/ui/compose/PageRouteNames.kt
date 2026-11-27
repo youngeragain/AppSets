@@ -18,8 +18,11 @@ object PageRouteNames {
     const val GroupInfoPage = "Main/GroupInfoPage"
     const val SearchPage = "Main/SearchPage"
     const val SettingsPage = "Main/SettingsPage"
+    const val LogPage = "Main/LogPage"
+    const val CliPage = "Main/CliPage"
     const val AboutPage = "Main/AboutPage"
     const val AppsCenterPage = "Main/AppsCenterPage"
+    const val MusicLibraryPage = "Main/MusicLibraryPage"
     const val AppDetailsPage = "Main/AppDetailsPage/{appid}"
     const val CreateAppPage = "Main/CreateAppPage/{appid}"
 
@@ -33,7 +36,9 @@ object PageRouteNames {
     const val CreateGroupPage = "Main/CreateGroupPage"
     const val MediaFallPage = "Media/MediaFallPage"
     const val MediaPage = "Media/MediaPage"
+    const val AudioPlaybackPage = "Media/AudioPlaybackPage"
 
     const val AIModelDetialsPage = "AI/DetailsPage"
+    const val AgentSettingsPage = "AI/AgentSettingsPage"
 }
 

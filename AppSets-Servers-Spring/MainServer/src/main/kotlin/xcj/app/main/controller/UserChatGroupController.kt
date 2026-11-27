@@ -18,9 +18,10 @@ class UserChatGroupController(
     @ApiDesignPermission.VersionRequired(200)
     @GetMapping("chatgroup/{groupId}")
     fun getUserChatGroupInfo(
+        @RequestHeader(name = ApiDesignKeys.TOKEN_MD5) token: String,
         @PathVariable(name = "groupId") groupId: String
     ): DesignResponse<GroupInfoRes> {
-        return simpleChatGroupServiceImpl.getGroupInfo(groupId)
+        return simpleChatGroupServiceImpl.getGroupInfo(token, groupId)
     }
 
     @ApiDesignPermission.LoginRequired
@@ -46,9 +47,10 @@ class UserChatGroupController(
     @ApiDesignPermission.VersionRequired(200)
     @RequestMapping("chatgroup/userids/{groupId}")
     fun getUserIdsInChatGroup(
+        @RequestHeader(name = ApiDesignKeys.TOKEN_MD5) token: String,
         @PathVariable(name = "groupId") groupId: String
     ): DesignResponse<List<String>> {
-        return simpleChatGroupServiceImpl.getUserIdsInGroup(groupId)
+        return simpleChatGroupServiceImpl.getUserIdsInGroup(token, groupId)
     }
 
     @ApiDesignPermission.LoginRequired
@@ -75,9 +77,10 @@ class UserChatGroupController(
     @ApiDesignPermission.VersionRequired(200)
     @RequestMapping("chatgroup/delete")
     fun deleteGroup(
+        @RequestHeader(name = ApiDesignKeys.TOKEN_MD5) token: String,
         @RequestBody deleteGroupParams: DeleteGroupParams
     ): DesignResponse<Boolean> {
-        return simpleChatGroupServiceImpl.deleteGroup(deleteGroupParams)
+        return simpleChatGroupServiceImpl.deleteGroup(token, deleteGroupParams)
     }
 
     /**
@@ -92,9 +95,10 @@ class UserChatGroupController(
     @ApiDesignPermission.VersionRequired(200)
     @RequestMapping("chatgroup/deleteusers")
     fun deleteUsersInGroup(
+        @RequestHeader(name = ApiDesignKeys.TOKEN_MD5) token: String,
         @RequestBody deleteUsersInGroupParams: DeleteUsersInGroupParams
     ): DesignResponse<Boolean> {
-        return simpleChatGroupServiceImpl.deleteUsersInGroup(deleteUsersInGroupParams)
+        return simpleChatGroupServiceImpl.deleteUsersInGroup(token, deleteUsersInGroupParams)
     }
 
 
@@ -106,9 +110,10 @@ class UserChatGroupController(
     @ApiDesignPermission.VersionRequired(200)
     @RequestMapping("chatgroup/requestjoin/feedback", method = [RequestMethod.POST])
     fun requestJoinGroupFeedback(
+        @RequestHeader(name = ApiDesignKeys.TOKEN_MD5) token: String,
         @RequestBody requestJoinGroupFeedbackParams: RequestJoinGroupFeedbackParams
     ): DesignResponse<Boolean> {
-        return simpleChatGroupServiceImpl.requestJoinGroupFeedback(requestJoinGroupFeedbackParams)
+        return simpleChatGroupServiceImpl.requestJoinGroupFeedback(token, requestJoinGroupFeedbackParams)
     }
 
     /**

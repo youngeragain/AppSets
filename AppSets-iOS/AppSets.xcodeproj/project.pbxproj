@@ -7,7 +7,18 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		15527D8036E71C76E4636DF8 /* GroupInfoPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCA9C9BC2C44C56E0013947B /* GroupInfoPage.swift */; };
+		3A3350039BA21E86C80AEF87 /* MediaFallDataObject.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91F06513D8ABA54687A2DF94 /* MediaFallDataObject.swift */; };
+		4C1F10F692F23C3A4E104981 /* SearchApi.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFE19C4DEB67C6A2D74EBB35 /* SearchApi.swift */; };
 		5D3E254A98D28BD879D4AC15 /* Pods_AppSets.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B5FA8516FB6B918479BAD5DF /* Pods_AppSets.framework */; };
+		6A94F9415DF1FC14609F721E /* CreateGroupPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCA9C9BB2C44C56D0013947B /* CreateGroupPage.swift */; };
+		706B80EBC170B790CE22433B /* CreateScreenPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DF8C0D7A3C21BF7C1A19270 /* CreateScreenPage.swift */; };
+		82267B5AB8207CD8E4F7D6AA /* AIModelDetailsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C7AD22B86A19A38FEF3AC12 /* AIModelDetailsPage.swift */; };
+		8F9DEDA17365475AD2A41680 /* AboutPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A89535E9DEA8880986E2B543 /* AboutPage.swift */; };
+		A8618BFC507147D51DC6E646 /* CombineSearchRes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0CB611A20A73BEDBCC1A988 /* CombineSearchRes.swift */; };
+		B50CE9C5A798C18A546D498B /* SearchRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32681D24A49C72294C16D61C /* SearchRepository.swift */; };
+		C2D62DDC9CAF93C0B3C57605 /* PagedContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF5D14E5C06AAE896D05D6E1 /* PagedContent.swift */; };
+		C3F2486269C80D32D285A261 /* MediaContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B2AA8400F600567B21A590 /* MediaContent.swift */; };
 		CC04BEF12C3FEAD4005B7A11 /* Service.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC04BEF02C3FEAD4005B7A11 /* Service.swift */; };
 		CC04BEF32C3FEB33005B7A11 /* ContextImpl.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC04BEF22C3FEB33005B7A11 /* ContextImpl.swift */; };
 		CC04BEF62C3FEB6C005B7A11 /* MainService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC04BEF52C3FEB6C005B7A11 /* MainService.swift */; };
@@ -122,6 +133,7 @@
 		CC667FF22C36EB1300DEBAC0 /* LocalAccountManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC667FF12C36EB1300DEBAC0 /* LocalAccountManager.swift */; };
 		CC667FF82C36ECBC00DEBAC0 /* UserInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC667FF72C36ECBC00DEBAC0 /* UserInfo.swift */; };
 		CC667FFA2C36ED2200DEBAC0 /* Bio.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC667FF92C36ED2200DEBAC0 /* Bio.swift */; };
+		CC8B6DC6301D0C03009FF0A1 /* AddUserScreenParams.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC8B6DC5301D0C03009FF0A1 /* AddUserScreenParams.swift */; };
 		CC9517FF2B27393E0054E257 /* AppSetsApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC9517FE2B27393E0054E257 /* AppSetsApp.swift */; };
 		CC9518012B27393E0054E257 /* MainPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC9518002B27393E0054E257 /* MainPage.swift */; };
 		CC9518032B27393F0054E257 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = CC9518022B27393F0054E257 /* Assets.xcassets */; };
@@ -217,9 +229,135 @@
 		CCD62ED62C3EDAF8009796B0 /* AnyEXT.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCD62ED52C3EDAF8009796B0 /* AnyEXT.swift */; };
 		CCDA66062C33EF8700D9FA27 /* Pair.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCDA66052C33EF8700D9FA27 /* Pair.swift */; };
 		CCE3EB2F2CB51BF700F86323 /* Result.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCE3EB2E2CB51BF300F86323 /* Result.swift */; };
+		DEA701012D7E000100000001 /* ToolWeatherPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA701022D7E000100000002 /* ToolWeatherPage.swift */; };
+		DEA701032D7E000100000003 /* ToolGraphicPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA701042D7E000100000004 /* ToolGraphicPage.swift */; };
+		DEA701052D7E000100000005 /* ToolContentTransformPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA701062D7E000100000006 /* ToolContentTransformPage.swift */; };
+		DEA701072D7E000100000007 /* ToolFileManagerPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA701082D7E000100000008 /* ToolFileManagerPage.swift */; };
+		DEA701092D7E00010000000A /* ToolDetailsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA7010A2D7E00010000000B /* ToolDetailsPage.swift */; };
+		DEA7010B2D7E00010000000C /* WeatherInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA7010C2D7E00010000000D /* WeatherInfo.swift */; };
+		DEA7010E2D7E00010000000F /* QRCodeHelper.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA7010F2D7E000100000010 /* QRCodeHelper.swift */; };
+		DEA701112D7E000100000012 /* EncryptionUtil.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA701122D7E000100000013 /* EncryptionUtil.swift */; };
+		DEA701152D7E000100000015 /* CameraPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA701162D7E000100000016 /* CameraPage.swift */; };
+		DEA701182D7E000100000018 /* ProfileModificationPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEA701192D7E000100000019 /* ProfileModificationPage.swift */; };
+		E07347A7F1A9691F4EDB3D11 /* ScreenReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4A9C62B117D11F046B6CE3C /* ScreenReview.swift */; };
+		E7DC1C5F92909CF13EC2FD3E /* GenerativeAISessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74E0CFDA8213C75FBD4C510F /* GenerativeAISessions.swift */; };
+		F0A1461B8F594B432AC55D40 /* SearchApiImpl.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC1281FA0EBC969D4E3A7EB5 /* SearchApiImpl.swift */; };
+		FB0578BF261CAF04B01C9468 /* ConversationAIGCMarketPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 962A32870C696CE70F9A1AE9 /* ConversationAIGCMarketPage.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		A1B2C3D4E5F60718293A4B02 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 1;
+			remoteGlobalIDString = F306DAE49AD5C4A1EB769D770CDD5220;
+			remoteInfo = "Pods-AppSets";
+		};
+		CC00B16E30A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 5D797E9A5C5782CE845840781FA1CC81;
+			remoteInfo = Alamofire;
+		};
+		CC00B17030A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 085DBCE7DD98588B2ED103B1C1F36026;
+			remoteInfo = "Alamofire-Alamofire";
+		};
+		CC00B17230A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 6CBEFE4F9E22AFDC6347A739BB35FF8C;
+			remoteInfo = CocoaAsyncSocket;
+		};
+		CC00B17430A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = F81274EDB681F11E7CB05F7DCA2BB33C;
+			remoteInfo = CryptoSwift;
+		};
+		CC00B17630A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 409A40F21065BFF2199E91A10A27F9DA;
+			remoteInfo = "CryptoSwift-CryptoSwift";
+		};
+		CC00B17830A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 43A3711116412E5894202170319A8099;
+			remoteInfo = JKVValue;
+		};
+		CC00B17A30A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 9A65B236547B5408431EA5345440CB89;
+			remoteInfo = "Pods-AppSets";
+		};
+		CC00B17C30A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 46692FB12DB27794094D838DF87D563C;
+			remoteInfo = QCloudCore;
+		};
+		CC00B17E30A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 3A29D7C214574D219F6C435101FF52C8;
+			remoteInfo = QCloudCOSXML;
+		};
+		CC00B18030A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 921BE4A82C4A7A5C72A0C6F8B8FEF200;
+			remoteInfo = Realm;
+		};
+		CC00B18230A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 1AFC594BA8F7A6BF67C9A715020849EE;
+			remoteInfo = "Realm-realm_objc_privacy";
+		};
+		CC00B18430A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 437919EE08EC6BFCCBAC3BD346309742;
+			remoteInfo = RealmSwift;
+		};
+		CC00B18630A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = AC70800BBC39EB966B610857C5D5404A;
+			remoteInfo = "RealmSwift-realm_swift_privacy";
+		};
+		CC00B18830A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 2319F14FAA0573F951D9976032AB010C;
+			remoteInfo = RMQClient;
+		};
+		CC00B18A30A37F0600ECB785 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+			proxyType = 2;
+			remoteGlobalIDString = 855EB41CB01EE1DDB4856B91D67EB121;
+			remoteInfo = SwiftEventBus;
+		};
 		CC95180C2B27393F0054E257 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = CC9517F32B27393E0054E257 /* Project object */;
@@ -238,7 +376,17 @@
 
 /* Begin PBXFileReference section */
 		2C2C0316E938DB40860FA13B /* Pods-AppSets.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-AppSets.debug.xcconfig"; path = "Target Support Files/Pods-AppSets/Pods-AppSets.debug.xcconfig"; sourceTree = "<group>"; };
+		32681D24A49C72294C16D61C /* SearchRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchRepository.swift; sourceTree = "<group>"; };
+		74E0CFDA8213C75FBD4C510F /* GenerativeAISessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenerativeAISessions.swift; sourceTree = "<group>"; };
+		8DF8C0D7A3C21BF7C1A19270 /* CreateScreenPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CreateScreenPage.swift; sourceTree = "<group>"; };
+		91F06513D8ABA54687A2DF94 /* MediaFallDataObject.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaFallDataObject.swift; sourceTree = "<group>"; };
+		962A32870C696CE70F9A1AE9 /* ConversationAIGCMarketPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationAIGCMarketPage.swift; sourceTree = "<group>"; };
+		9C7AD22B86A19A38FEF3AC12 /* AIModelDetailsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIModelDetailsPage.swift; sourceTree = "<group>"; };
+		A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = Pods.xcodeproj; sourceTree = "<group>"; };
+		A89535E9DEA8880986E2B543 /* AboutPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutPage.swift; sourceTree = "<group>"; };
+		B0CB611A20A73BEDBCC1A988 /* CombineSearchRes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CombineSearchRes.swift; sourceTree = "<group>"; };
 		B5FA8516FB6B918479BAD5DF /* Pods_AppSets.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_AppSets.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		C1B2AA8400F600567B21A590 /* MediaContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaContent.swift; sourceTree = "<group>"; };
 		CC04BEF02C3FEAD4005B7A11 /* Service.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Service.swift; sourceTree = "<group>"; };
 		CC04BEF22C3FEB33005B7A11 /* ContextImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextImpl.swift; sourceTree = "<group>"; };
 		CC04BEF52C3FEB6C005B7A11 /* MainService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainService.swift; sourceTree = "<group>"; };
@@ -355,6 +503,7 @@
 		CC667FF72C36ECBC00DEBAC0 /* UserInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserInfo.swift; sourceTree = "<group>"; };
 		CC667FF92C36ED2200DEBAC0 /* Bio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bio.swift; sourceTree = "<group>"; };
 		CC808AE02BDCACB50058BD04 /* AppSetsDebug.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AppSetsDebug.entitlements; sourceTree = "<group>"; };
+		CC8B6DC5301D0C03009FF0A1 /* AddUserScreenParams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddUserScreenParams.swift; sourceTree = "<group>"; };
 		CC9517FB2B27393E0054E257 /* AppSets.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = AppSets.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC9517FE2B27393E0054E257 /* AppSetsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSetsApp.swift; sourceTree = "<group>"; };
 		CC9518002B27393E0054E257 /* MainPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainPage.swift; sourceTree = "<group>"; };
@@ -446,7 +595,21 @@
 		CCD62ED52C3EDAF8009796B0 /* AnyEXT.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnyEXT.swift; sourceTree = "<group>"; };
 		CCDA66052C33EF8700D9FA27 /* Pair.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Pair.swift; sourceTree = "<group>"; };
 		CCE3EB2E2CB51BF300F86323 /* Result.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Result.swift; sourceTree = "<group>"; };
+		DEA701022D7E000100000002 /* ToolWeatherPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolWeatherPage.swift; sourceTree = "<group>"; };
+		DEA701042D7E000100000004 /* ToolGraphicPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolGraphicPage.swift; sourceTree = "<group>"; };
+		DEA701062D7E000100000006 /* ToolContentTransformPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolContentTransformPage.swift; sourceTree = "<group>"; };
+		DEA701082D7E000100000008 /* ToolFileManagerPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolFileManagerPage.swift; sourceTree = "<group>"; };
+		DEA7010A2D7E00010000000B /* ToolDetailsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolDetailsPage.swift; sourceTree = "<group>"; };
+		DEA7010C2D7E00010000000D /* WeatherInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeatherInfo.swift; sourceTree = "<group>"; };
+		DEA7010F2D7E000100000010 /* QRCodeHelper.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QRCodeHelper.swift; sourceTree = "<group>"; };
+		DEA701122D7E000100000013 /* EncryptionUtil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptionUtil.swift; sourceTree = "<group>"; };
+		DEA701162D7E000100000016 /* CameraPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraPage.swift; sourceTree = "<group>"; };
+		DEA701192D7E000100000019 /* ProfileModificationPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileModificationPage.swift; sourceTree = "<group>"; };
+		DF5D14E5C06AAE896D05D6E1 /* PagedContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PagedContent.swift; sourceTree = "<group>"; };
+		F4A9C62B117D11F046B6CE3C /* ScreenReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenReview.swift; sourceTree = "<group>"; };
 		FAE20229191D68C62B5B3028 /* Pods-AppSets.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-AppSets.release.xcconfig"; path = "Target Support Files/Pods-AppSets/Pods-AppSets.release.xcconfig"; sourceTree = "<group>"; };
+		FC1281FA0EBC969D4E3A7EB5 /* SearchApiImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchApiImpl.swift; sourceTree = "<group>"; };
+		FFE19C4DEB67C6A2D74EBB35 /* SearchApi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchApi.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -489,10 +652,33 @@
 		B0236D72A37F4EC00B2A0C4B /* Pods */ = {
 			isa = PBXGroup;
 			children = (
+				A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */,
 				2C2C0316E938DB40860FA13B /* Pods-AppSets.debug.xcconfig */,
 				FAE20229191D68C62B5B3028 /* Pods-AppSets.release.xcconfig */,
 			);
 			path = Pods;
+			sourceTree = "<group>";
+		};
+		CC00B15D30A37F0500ECB785 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				CC00B16F30A37F0600ECB785 /* Alamofire.framework */,
+				CC00B17130A37F0600ECB785 /* Alamofire.bundle */,
+				CC00B17330A37F0600ECB785 /* CocoaAsyncSocket.framework */,
+				CC00B17530A37F0600ECB785 /* CryptoSwift.framework */,
+				CC00B17730A37F0600ECB785 /* CryptoSwift.bundle */,
+				CC00B17930A37F0600ECB785 /* JKVValue.framework */,
+				CC00B17B30A37F0600ECB785 /* Pods_AppSets.framework */,
+				CC00B17D30A37F0600ECB785 /* QCloudCore.framework */,
+				CC00B17F30A37F0600ECB785 /* QCloudCOSXML.framework */,
+				CC00B18130A37F0600ECB785 /* Realm.framework */,
+				CC00B18330A37F0600ECB785 /* realm_objc_privacy.bundle */,
+				CC00B18530A37F0600ECB785 /* RealmSwift.framework */,
+				CC00B18730A37F0600ECB785 /* realm_swift_privacy.bundle */,
+				CC00B18930A37F0600ECB785 /* RMQClient.framework */,
+				CC00B18B30A37F0600ECB785 /* SwiftEventBus.framework */,
+			);
+			name = Products;
 			sourceTree = "<group>";
 		};
 		CC04BEED2C3FB584005B7A11 /* response */ = {
@@ -539,6 +725,12 @@
 			isa = PBXGroup;
 			children = (
 				CC04BF162C413135005B7A11 /* AppToolsPage.swift */,
+				DEA701022D7E000100000002 /* ToolWeatherPage.swift */,
+				DEA701042D7E000100000004 /* ToolGraphicPage.swift */,
+				DEA701062D7E000100000006 /* ToolContentTransformPage.swift */,
+				DEA701082D7E000100000008 /* ToolFileManagerPage.swift */,
+				DEA7010A2D7E00010000000B /* ToolDetailsPage.swift */,
+				DEA701162D7E000100000016 /* CameraPage.swift */,
 			);
 			path = app_tools;
 			sourceTree = "<group>";
@@ -717,6 +909,7 @@
 				CC40FEDF2C3D094D008493B3 /* UserApi.swift */,
 				CC40FEE52C3D0EA0008493B3 /* ApiDesignEncodeStr.swift */,
 				CC40FEE72C3D1121008493B3 /* ApiSuffix.swift */,
+				FFE19C4DEB67C6A2D74EBB35 /* SearchApi.swift */,
 			);
 			path = api;
 			sourceTree = "<group>";
@@ -737,6 +930,7 @@
 				CC40FEEC2C3D12CA008493B3 /* UserLoginRepository.swift */,
 				CC40FEF02C3D1B8F008493B3 /* UserRepository.swift */,
 				CCA9C9C72C44EB810013947B /* ScreenRepository.swift */,
+				32681D24A49C72294C16D61C /* SearchRepository.swift */,
 			);
 			path = repository;
 			sourceTree = "<group>";
@@ -747,6 +941,7 @@
 				CC40FEE12C3D09BB008493B3 /* UserApiImpl.swift */,
 				CC40FED72C3CF445008493B3 /* AppSetsApiImpl.swift */,
 				CCA9C9CB2C44EE0A0013947B /* BaseApiImpl.swift */,
+				FC1281FA0EBC969D4E3A7EB5 /* SearchApiImpl.swift */,
 			);
 			path = impl;
 			sourceTree = "<group>";
@@ -780,6 +975,7 @@
 				CC04BF462C428632005B7A11 /* ImSessionHolder.swift */,
 				CCA9C9B32C438CCF0013947B /* ImMessageDesignType.swift */,
 				CCA9C9B72C439FDC0013947B /* RMQConstants.swift */,
+				74E0CFDA8213C75FBD4C510F /* GenerativeAISessions.swift */,
 			);
 			path = im;
 			sourceTree = "<group>";
@@ -853,12 +1049,19 @@
 		CC667FF42C36EC9800DEBAC0 /* model */ = {
 			isa = PBXGroup;
 			children = (
+				CC8B6DC5301D0C03009FF0A1 /* AddUserScreenParams.swift */,
 				CCA57EB02B39C5DB00106A92 /* ScreenInfo.swift */,
 				CC667FF72C36ECBC00DEBAC0 /* UserInfo.swift */,
 				CC40FF142C3D5311008493B3 /* GroupInfo.swift */,
 				CC40FF162C3D556B008493B3 /* Application.swift */,
 				CCA9C9BD2C44C6CB0013947B /* AppWithCategory.swift */,
 				CCA9C9C32C44CA4C0013947B /* SpotLight.swift */,
+				B0CB611A20A73BEDBCC1A988 /* CombineSearchRes.swift */,
+				C1B2AA8400F600567B21A590 /* MediaContent.swift */,
+				91F06513D8ABA54687A2DF94 /* MediaFallDataObject.swift */,
+				DF5D14E5C06AAE896D05D6E1 /* PagedContent.swift */,
+				F4A9C62B117D11F046B6CE3C /* ScreenReview.swift */,
+				DEA7010C2D7E00010000000D /* WeatherInfo.swift */,
 			);
 			path = model;
 			sourceTree = "<group>";
@@ -965,6 +1168,7 @@
 				CC9518662B289E620054E257 /* OutSidePage.swift */,
 				CC04BEFD2C400EBC005B7A11 /* ScreenDetailsPage.swift */,
 				CC04BEFF2C40116F005B7A11 /* ScreenEditPage.swift */,
+				8DF8C0D7A3C21BF7C1A19270 /* CreateScreenPage.swift */,
 			);
 			path = outside;
 			sourceTree = "<group>";
@@ -974,6 +1178,8 @@
 			children = (
 				CC11CE712B2DE24E005A96AB /* ConversationOverviewPage.swift */,
 				CCA57E912B39AED900106A92 /* ConversationDetailsPage.swift */,
+				9C7AD22B86A19A38FEF3AC12 /* AIModelDetailsPage.swift */,
+				962A32870C696CE70F9A1AE9 /* ConversationAIGCMarketPage.swift */,
 			);
 			path = conversation;
 			sourceTree = "<group>";
@@ -1025,6 +1231,7 @@
 			isa = PBXGroup;
 			children = (
 				CCA57E952B39AF1B00106A92 /* SettingsPage.swift */,
+				A89535E9DEA8880986E2B543 /* AboutPage.swift */,
 			);
 			path = settings;
 			sourceTree = "<group>";
@@ -1041,6 +1248,7 @@
 			isa = PBXGroup;
 			children = (
 				CCA57EA02B39B16200106A92 /* UserProfilePage.swift */,
+				DEA701192D7E000100000019 /* ProfileModificationPage.swift */,
 			);
 			path = user;
 			sourceTree = "<group>";
@@ -1292,6 +1500,7 @@
 				CCA9C9D52C491E260013947B /* extension */,
 				CC04BF052C4020C5005B7A11 /* mock */,
 				CC40FEE92C3D11DF008493B3 /* messge_digest */,
+				DEA701142D7E000100000014 /* encrypt */,
 				CC40FECD2C3B0493008493B3 /* http */,
 				CC0DB0FD2C37B536004CB0C8 /* LocalMessager.swift */,
 				CC0DB0FF2C37BA7D004CB0C8 /* LocalDataProvider.swift */,
@@ -1299,6 +1508,15 @@
 				CC40FEFE2C3D2983008493B3 /* ContentType.swift */,
 			);
 			path = util;
+			sourceTree = "<group>";
+		};
+		DEA701142D7E000100000014 /* encrypt */ = {
+			isa = PBXGroup;
+			children = (
+				DEA7010F2D7E000100000010 /* QRCodeHelper.swift */,
+				DEA701122D7E000100000013 /* EncryptionUtil.swift */,
+			);
+			path = encrypt;
 			sourceTree = "<group>";
 		};
 		E4C3B33E25A8CB2248B63CE9 /* Frameworks */ = {
@@ -1325,6 +1543,7 @@
 			buildRules = (
 			);
 			dependencies = (
+				A1B2C3D4E5F60718293A4B03 /* PBXTargetDependency */,
 			);
 			name = AppSets;
 			packageProductDependencies = (
@@ -1421,6 +1640,12 @@
 			);
 			productRefGroup = CC9517FC2B27393E0054E257 /* Products */;
 			projectDirPath = "";
+			projectReferences = (
+				{
+					ProductGroup = CC00B15D30A37F0500ECB785 /* Products */;
+					ProjectRef = A1B2C3D4E5F60718293A4B01 /* Pods.xcodeproj */;
+				},
+			);
 			projectRoot = "";
 			targets = (
 				CC9517FA2B27393E0054E257 /* AppSets */,
@@ -1429,6 +1654,114 @@
 			);
 		};
 /* End PBXProject section */
+
+/* Begin PBXReferenceProxy section */
+		CC00B16F30A37F0600ECB785 /* Alamofire.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = Alamofire.framework;
+			remoteRef = CC00B16E30A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B17130A37F0600ECB785 /* Alamofire.bundle */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.cfbundle;
+			path = Alamofire.bundle;
+			remoteRef = CC00B17030A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B17330A37F0600ECB785 /* CocoaAsyncSocket.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = CocoaAsyncSocket.framework;
+			remoteRef = CC00B17230A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B17530A37F0600ECB785 /* CryptoSwift.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = CryptoSwift.framework;
+			remoteRef = CC00B17430A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B17730A37F0600ECB785 /* CryptoSwift.bundle */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.cfbundle;
+			path = CryptoSwift.bundle;
+			remoteRef = CC00B17630A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B17930A37F0600ECB785 /* JKVValue.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = JKVValue.framework;
+			remoteRef = CC00B17830A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B17B30A37F0600ECB785 /* Pods_AppSets.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = Pods_AppSets.framework;
+			remoteRef = CC00B17A30A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B17D30A37F0600ECB785 /* QCloudCore.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = QCloudCore.framework;
+			remoteRef = CC00B17C30A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B17F30A37F0600ECB785 /* QCloudCOSXML.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = QCloudCOSXML.framework;
+			remoteRef = CC00B17E30A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B18130A37F0600ECB785 /* Realm.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = Realm.framework;
+			remoteRef = CC00B18030A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B18330A37F0600ECB785 /* realm_objc_privacy.bundle */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.cfbundle;
+			path = realm_objc_privacy.bundle;
+			remoteRef = CC00B18230A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B18530A37F0600ECB785 /* RealmSwift.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = RealmSwift.framework;
+			remoteRef = CC00B18430A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B18730A37F0600ECB785 /* realm_swift_privacy.bundle */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.cfbundle;
+			path = realm_swift_privacy.bundle;
+			remoteRef = CC00B18630A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B18930A37F0600ECB785 /* RMQClient.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = RMQClient.framework;
+			remoteRef = CC00B18830A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		CC00B18B30A37F0600ECB785 /* SwiftEventBus.framework */ = {
+			isa = PBXReferenceProxy;
+			fileType = wrapper.framework;
+			path = SwiftEventBus.framework;
+			remoteRef = CC00B18A30A37F0600ECB785 /* PBXContainerItemProxy */;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+/* End PBXReferenceProxy section */
 
 /* Begin PBXResourcesBuildPhase section */
 		CC9517F92B27393E0054E257 /* Resources */ = {
@@ -1488,9 +1821,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-AppSets/Pods-AppSets-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-AppSets/Pods-AppSets-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -1538,6 +1875,15 @@
 				CCA57E742B37545D00106A92 /* PinedAppsComponent.swift in Sources */,
 				CC40FEF12C3D1B8F008493B3 /* UserRepository.swift in Sources */,
 				CC04BF172C413135005B7A11 /* AppToolsPage.swift in Sources */,
+				DEA701012D7E000100000001 /* ToolWeatherPage.swift in Sources */,
+				DEA701032D7E000100000003 /* ToolGraphicPage.swift in Sources */,
+				DEA701052D7E000100000005 /* ToolContentTransformPage.swift in Sources */,
+				DEA701072D7E000100000007 /* ToolFileManagerPage.swift in Sources */,
+				DEA701092D7E00010000000A /* ToolDetailsPage.swift in Sources */,
+				DEA7010B2D7E00010000000C /* WeatherInfo.swift in Sources */,
+				DEA7010E2D7E00010000000F /* QRCodeHelper.swift in Sources */,
+				DEA701112D7E000100000012 /* EncryptionUtil.swift in Sources */,
+				DEA701152D7E000100000015 /* CameraPage.swift in Sources */,
 				CCA57E942B39AF0A00106A92 /* MediaFallPage.swift in Sources */,
 				CC40FF092C3D3A3A008493B3 /* RabbitMQBrokerProperty.swift in Sources */,
 				CCC922CC2D75BF090060285A /* HttpShareDevice.swift in Sources */,
@@ -1655,6 +2001,7 @@
 				CC04BF242C4185A8005B7A11 /* WorkerParameters.swift in Sources */,
 				CC04BF002C40116F005B7A11 /* ScreenEditPage.swift in Sources */,
 				CC1906E82C3FA27500A95609 /* AppDetailsPage.swift in Sources */,
+				CC8B6DC6301D0C03009FF0A1 /* AddUserScreenParams.swift in Sources */,
 				CC2A19E82D79BA46002B4BE2 /* BasicShareDevice.swift in Sources */,
 				CC667FEF2C36E2E800DEBAC0 /* Exceptions.swift in Sources */,
 				CCA57E802B37609E00106A92 /* PopulateSearchComponent.swift in Sources */,
@@ -1685,6 +2032,7 @@
 				CC04BF2F2C4256C4005B7A11 /* UserRelationDao.swift in Sources */,
 				CC04BEF12C3FEAD4005B7A11 /* Service.swift in Sources */,
 				CCA57EA12B39B16200106A92 /* UserProfilePage.swift in Sources */,
+				DEA701182D7E000100000018 /* ProfileModificationPage.swift in Sources */,
 				CC40FF112C3D4BCC008493B3 /* ImMessageGenerator.swift in Sources */,
 				CCA9C9C22C44C89C0013947B /* AppsUseCase.swift in Sources */,
 				CC04BF412C426AF9005B7A11 /* GroupInfoRepository.swift in Sources */,
@@ -1696,6 +2044,21 @@
 				CC4C36152C33A3070099EA4A /* MessageBroker.swift in Sources */,
 				CCC922E82D76E5CE0060285A /* SwiftUITheme.swift in Sources */,
 				CCA57EC12B3DA67000106A92 /* MainViewModel.swift in Sources */,
+				82267B5AB8207CD8E4F7D6AA /* AIModelDetailsPage.swift in Sources */,
+				8F9DEDA17365475AD2A41680 /* AboutPage.swift in Sources */,
+				A8618BFC507147D51DC6E646 /* CombineSearchRes.swift in Sources */,
+				FB0578BF261CAF04B01C9468 /* ConversationAIGCMarketPage.swift in Sources */,
+				706B80EBC170B790CE22433B /* CreateScreenPage.swift in Sources */,
+				E7DC1C5F92909CF13EC2FD3E /* GenerativeAISessions.swift in Sources */,
+				C3F2486269C80D32D285A261 /* MediaContent.swift in Sources */,
+				3A3350039BA21E86C80AEF87 /* MediaFallDataObject.swift in Sources */,
+				C2D62DDC9CAF93C0B3C57605 /* PagedContent.swift in Sources */,
+				E07347A7F1A9691F4EDB3D11 /* ScreenReview.swift in Sources */,
+				4C1F10F692F23C3A4E104981 /* SearchApi.swift in Sources */,
+				F0A1461B8F594B432AC55D40 /* SearchApiImpl.swift in Sources */,
+				B50CE9C5A798C18A546D498B /* SearchRepository.swift in Sources */,
+				6A94F9415DF1FC14609F721E /* CreateGroupPage.swift in Sources */,
+				15527D8036E71C76E4636DF8 /* GroupInfoPage.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1719,6 +2082,10 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		A1B2C3D4E5F60718293A4B03 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			targetProxy = A1B2C3D4E5F60718293A4B02 /* PBXContainerItemProxy */;
+		};
 		CC95180D2B27393F0054E257 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = CC9517FA2B27393E0054E257 /* AppSets */;
@@ -1782,6 +2149,7 @@
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = "";
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -1847,6 +2215,7 @@
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = "";
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
@@ -1880,13 +2249,19 @@
 				DEVELOPMENT_ASSET_PATHS = "\"AppSets/Preview Content\"";
 				DEVELOPMENT_TEAM = U6CFD85HNG;
 				ENABLE_PREVIEWS = YES;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AppSets/Info.plist;
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "";
+				INFOPLIST_KEY_NSCameraUsageDescription = "App need access camera to scan QR codes.";
+				INFOPLIST_KEY_NSFileProviderDomainUsageDescription = "";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "App need access Local Network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UIUserInterfaceStyle = Automatic;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1914,18 +2289,25 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = AppSets/AppSets.entitlements;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"AppSets/Preview Content\"";
 				DEVELOPMENT_TEAM = U6CFD85HNG;
 				ENABLE_PREVIEWS = YES;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = AppSets/Info.plist;
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "";
+				INFOPLIST_KEY_NSCameraUsageDescription = "App need access camera to scan QR codes.";
+				INFOPLIST_KEY_NSFileProviderDomainUsageDescription = "";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "App need access Local Network.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UIUserInterfaceStyle = Automatic;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1952,6 +2334,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 1.0;
@@ -1975,6 +2358,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 1.0;
@@ -1997,6 +2381,7 @@
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 1.0;
@@ -2019,6 +2404,7 @@
 				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				"EXCLUDED_ARCHS[sdk=iphonesimulator*]" = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MARKETING_VERSION = 1.0;
@@ -2045,7 +2431,7 @@
 				CC95181E2B27393F0054E257 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+			defaultConfigurationName = Debug;
 		};
 		CC95181F2B27393F0054E257 /* Build configuration list for PBXNativeTarget "AppSets" */ = {
 			isa = XCConfigurationList;
@@ -2054,7 +2440,7 @@
 				CC9518212B27393F0054E257 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+			defaultConfigurationName = Debug;
 		};
 		CC9518222B27393F0054E257 /* Build configuration list for PBXNativeTarget "AppSetsTests" */ = {
 			isa = XCConfigurationList;
@@ -2063,7 +2449,7 @@
 				CC9518242B27393F0054E257 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+			defaultConfigurationName = Debug;
 		};
 		CC9518252B27393F0054E257 /* Build configuration list for PBXNativeTarget "AppSetsUITests" */ = {
 			isa = XCConfigurationList;
@@ -2072,7 +2458,7 @@
 				CC9518272B27393F0054E257 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
-			defaultConfigurationName = Release;
+			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
 

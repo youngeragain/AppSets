@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.compose.PredictiveBackHandler
@@ -16,7 +17,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -73,13 +73,17 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import com.google.gson.Gson
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import me.saket.telephoto.zoomable.rememberZoomableState
 import me.saket.telephoto.zoomable.zoomable
+import xcj.app.appsets.account.LocalAccountManager
 import xcj.app.appsets.constants.Constants
 import xcj.app.appsets.im.Bio
 import xcj.app.appsets.im.GenerativeAISessions
+import xcj.app.appsets.im.IMObj
 import xcj.app.appsets.im.IMMessageDesignType
 import xcj.app.appsets.im.MessageFromInfo
 import xcj.app.appsets.im.MessageToInfo
@@ -121,6 +125,7 @@ import xcj.app.appsets.ui.compose.LocalUseCaseOfSystem
 import xcj.app.appsets.ui.compose.LocalUseCaseOfUserInfo
 import xcj.app.appsets.ui.compose.PageRouteNames
 import xcj.app.appsets.ui.compose.apps.AppDetailsPage
+import xcj.app.appsets.ui.compose.media.music.MusicLibraryPage
 import xcj.app.appsets.ui.compose.apps.AppsCenterPage
 import xcj.app.appsets.ui.compose.apps.CreateAppPage
 import xcj.app.appsets.ui.compose.apps.DownloadBottomSheetContent
@@ -141,7 +146,9 @@ import xcj.app.appsets.ui.compose.content_selection.defaultAllSelectionTypeParam
 import xcj.app.appsets.ui.compose.content_selection.defaultImageSelectionTypeParam
 import xcj.app.appsets.ui.compose.content_selection.defaultMediaSelectionTypeParam
 import xcj.app.appsets.ui.compose.conversation.ConversationDetailsMoreInfoSheetContent
+import xcj.app.appsets.ui.compose.cli.CliPage
 import xcj.app.appsets.ui.compose.conversation.ConversationDetailsPage
+import xcj.app.appsets.ui.compose.conversation.agent.AgentSettingsPage
 import xcj.app.appsets.ui.compose.conversation.ConversationOverviewPage
 import xcj.app.appsets.ui.compose.conversation.IMBubbleActivity
 import xcj.app.appsets.ui.compose.conversation.ai_model.AIGCMarketPage
@@ -152,6 +159,7 @@ import xcj.app.appsets.ui.compose.group.GroupInfoPage
 import xcj.app.appsets.ui.compose.login.LoginInterceptorPage
 import xcj.app.appsets.ui.compose.login.LoginPage
 import xcj.app.appsets.ui.compose.login.SignUpPage
+import xcj.app.appsets.ui.compose.media.music.AudioPlaybackPage
 import xcj.app.appsets.ui.compose.media.video.single.MediaPlaybackActivity
 import xcj.app.appsets.ui.compose.outside.CreateScreenPage
 import xcj.app.appsets.ui.compose.outside.OutSidePage
@@ -164,6 +172,7 @@ import xcj.app.appsets.ui.compose.privacy.PrivacyPage
 import xcj.app.appsets.ui.compose.quickstep.QuickStepContent
 import xcj.app.appsets.ui.compose.search.SearchPage
 import xcj.app.appsets.ui.compose.settings.AboutPage
+import xcj.app.appsets.ui.compose.settings.LogViewerPage
 import xcj.app.appsets.ui.compose.settings.SettingsPage
 import xcj.app.appsets.ui.compose.user.UserProfilePage
 import xcj.app.appsets.ui.compose.web.WebSheetContent
@@ -187,9 +196,11 @@ import xcj.app.appsets.util.BundleDefaults
 import xcj.app.appsets.util.compose_state.ComposeStateUpdater
 import xcj.app.appsets.util.compose_state.RuntimeSingleStateUpdater
 import xcj.app.appsets.util.ktx.toast
+import xcj.app.compose_share.components.BottomSheetVisibilityComposeState
 import xcj.app.compose_share.components.HAZE_KEY_OF_MAIN
 import xcj.app.compose_share.components.HAZE_KEY_OF_PAGE
 import xcj.app.compose_share.components.LocalHazedStateMap
+import xcj.app.compose_share.components.rememberHazeStateOf
 import xcj.app.compose_share.components.LocalVisibilityComposeStateProvider
 import xcj.app.compose_share.components.ProgressiveVisibilityComposeState
 import xcj.app.compose_share.components.VisibilityComposeStateProvider
@@ -209,6 +220,7 @@ import xcj.app.starter.android.util.model.isAudioType
 import xcj.app.starter.android.util.model.isImageType
 import xcj.app.starter.android.util.model.isVideoType
 import xcj.app.starter.test.ComposeEvent
+import xcj.app.starter.test.LocalPurple
 import xcj.app.starter.test.LocalPurpleEventPublisher
 import xcj.app.starter.test.NaviHostParams
 import java.util.UUID
@@ -223,7 +235,7 @@ fun MainNaviHostPagesContainer(
     hostContextName: String = MainActivity.TAG
 ) {
     val navController = LocalNavControllers.current[KEY_MAIN_NAVI_CONTROLLER] ?: return
-    val hazeState = LocalHazedStateMap.current[HAZE_KEY_OF_MAIN]
+    val hazeState = rememberHazeStateOf(HAZE_KEY_OF_MAIN)
     val restrictedContentHandleState = rememberRestrictedContentHandleState()
     Box(modifier = modifier.hazeSourceIfAvailable(hazeState)) {
         DesignNaviHostIf(
@@ -275,6 +287,19 @@ fun MainNaviHostPagesContainer(
                 test = {
                     hostContextName == MainActivity.TAG || hostContextName == IMBubbleActivity.TAG
                 },
+                route = PageRouteNames.MusicLibraryPage
+            ) {
+                MusicLibraryPage(
+                    onOpenAudioPlayer = {
+                        navController.navigate(PageRouteNames.AudioPlaybackPage)
+                    }
+                )
+            }
+
+            composableIf(
+                test = {
+                    hostContextName == MainActivity.TAG || hostContextName == IMBubbleActivity.TAG
+                },
                 route = PageRouteNames.AppDetailsPage
             ) {
                 LoginInterceptorPage(
@@ -293,6 +318,16 @@ fun MainNaviHostPagesContainer(
                     val conversationUseCase = LocalUseCaseOfConversation.current
                     val visibilityComposeStateProvider = LocalVisibilityComposeStateProvider.current
                     val coroutineScope = rememberCoroutineScope()
+                    val onDownloadInfoGetClick: (Application, DownloadInfo) -> Unit =
+                        { application, downloadInfo ->
+                            coroutineScope.launch {
+                                handleApplicationDownload(
+                                    context,
+                                    application,
+                                    downloadInfo
+                                )
+                            }
+                        }
                     AppDetailsPage(
                         application = application,
                         onBackClick = navController::navigateUp,
@@ -302,15 +337,7 @@ fun MainNaviHostPagesContainer(
                                 DownloadBottomSheetContent(
                                     application = application,
                                     appPlatform = appPlatform,
-                                    onDownloadInfoGetClick = { application, downloadInfo ->
-                                        coroutineScope.launch {
-                                            handleApplicationDownload(
-                                                context,
-                                                application,
-                                                downloadInfo
-                                            )
-                                        }
-                                    }
+                                    onDownloadInfoGetClick = onDownloadInfoGetClick
                                 )
                             }
                         },
@@ -359,6 +386,7 @@ fun MainNaviHostPagesContainer(
                                 ApplicationForCreate.CREATE_STEP_DOWNLOAD
                             )
                         },
+                        onDownloadInfoGetClick = onDownloadInfoGetClick,
                         onAppScreenshotClick = { screenshot, screenshotList ->
                             val currentUri = screenshot.url ?: return@AppDetailsPage
                             val uriList = screenshotList.mapNotNull { screenshot -> screenshot.url }
@@ -762,6 +790,7 @@ fun MainNaviHostPagesContainer(
                     val visibilityComposeStateProvider = LocalVisibilityComposeStateProvider.current
                     val systemUseCase = LocalUseCaseOfSystem.current
                     val mediaRemoteExoUseCase = LocalUseCaseOfMediaRemoteExo.current
+                    val nowSpaceContentUseCase = LocalUseCaseOfNowSpaceContent.current
                     val currentSessionState by conversationUseCase.currentSessionState
                     val isShowActions by conversationUseCase.isShowActions
                     val coroutineScope = rememberCoroutineScope()
@@ -779,6 +808,7 @@ fun MainNaviHostPagesContainer(
                                 imMessage,
                                 conversationUseCase,
                                 mediaRemoteExoUseCase,
+                                nowSpaceContentUseCase,
                                 visibilityComposeStateProvider
                             )
                         },
@@ -835,22 +865,18 @@ fun MainNaviHostPagesContainer(
                             }
                         },
                         onMoreClick = { imObj ->
-                            val bottomSheetState = visibilityComposeStateProvider.bottomSheetState()
-                            bottomSheetState.show(null) {
-                                ConversationDetailsMoreInfoSheetContent(
-                                    imObj = imObj,
-                                    onBioClick = { bio ->
-                                        coroutineScope.launch {
-                                            onBioClick(context, navController, bio)
-                                        }
-                                    },
-                                    onRequestAddFriend = {},
-                                    onRequestDeleteFriend = {},
-                                    onRequestJoinGroup = {},
-                                    onRequestLeaveGroup = {},
-                                    onRequestDeleteGroup = {},
-                                )
-                            }
+                            showConversationMoreSheet(
+                                context = context,
+                                navController = navController,
+                                visibilityComposeStateProvider = visibilityComposeStateProvider,
+                                conversationUseCase = conversationUseCase,
+                                imObj = imObj,
+                                onOpenBio = { bio ->
+                                    coroutineScope.launch {
+                                        onBioClick(context, navController, bio)
+                                    }
+                                }
+                            )
                         },
                         onLandscapeBackClick = {
                             conversationUseCase.updateCurrentSession(null)
@@ -874,6 +900,7 @@ fun MainNaviHostPagesContainer(
                     val conversationUseCase = LocalUseCaseOfConversation.current
                     val visibilityComposeStateProvider = LocalVisibilityComposeStateProvider.current
                     val mediaRemoteExoUseCase = LocalUseCaseOfMediaRemoteExo.current
+                    val nowSpaceContentUseCase = LocalUseCaseOfNowSpaceContent.current
                     val sessionState by conversationUseCase.currentSessionState
                     val coroutineScope = rememberCoroutineScope()
                     ConversationDetailsPage(
@@ -890,6 +917,7 @@ fun MainNaviHostPagesContainer(
                                 imMessage,
                                 conversationUseCase,
                                 mediaRemoteExoUseCase,
+                                nowSpaceContentUseCase,
                                 visibilityComposeStateProvider
                             )
                         },
@@ -914,22 +942,18 @@ fun MainNaviHostPagesContainer(
                             }
                         },
                         onMoreClick = { imObj ->
-                            val bottomSheetState = visibilityComposeStateProvider.bottomSheetState()
-                            bottomSheetState.show(null) {
-                                ConversationDetailsMoreInfoSheetContent(
-                                    imObj = imObj,
-                                    onBioClick = { bio ->
-                                        coroutineScope.launch {
-                                            onBioClick(context, navController, bio)
-                                        }
-                                    },
-                                    onRequestAddFriend = {},
-                                    onRequestDeleteFriend = {},
-                                    onRequestJoinGroup = {},
-                                    onRequestLeaveGroup = {},
-                                    onRequestDeleteGroup = {},
-                                )
-                            }
+                            showConversationMoreSheet(
+                                context = context,
+                                navController = navController,
+                                visibilityComposeStateProvider = visibilityComposeStateProvider,
+                                conversationUseCase = conversationUseCase,
+                                imObj = imObj,
+                                onOpenBio = { bio ->
+                                    coroutineScope.launch {
+                                        onBioClick(context, navController, bio)
+                                    }
+                                }
+                            )
                         }
                     )
                 }
@@ -1195,44 +1219,80 @@ fun MainNaviHostPagesContainer(
 
             composableIf(
                 test = {
+                    hostContextName == MainActivity.TAG
+                },
+                route = PageRouteNames.AudioPlaybackPage
+            ) {
+                AudioPlaybackPage(
+                    onBackClick = navController::navigateUp
+                )
+            }
+
+            composableIf(
+                test = {
                     hostContextName == MainActivity.TAG || hostContextName == IMBubbleActivity.TAG
                 },
-                route = PageRouteNames.SearchPage
-            ) {
-                LoginInterceptorPage(
-                    navController = navController,
-                    navBackStackEntry = it,
-                    onBackClick = navController::navigateUp,
-                ) {
-                    val context = LocalContext.current
-                    val searchUseCase = LocalUseCaseOfSearch.current
-                    val visibilityComposeStateProvider = LocalVisibilityComposeStateProvider.current
-                    val coroutineScope = rememberCoroutineScope()
-                    val conversationUseCase = LocalUseCaseOfConversation.current
-                    SearchPage(
-                        onBioClick = { bio ->
-                            coroutineScope.launch {
-                                onBioClick(context, navController, bio)
-                            }
-                        },
-                        onApplicationLongPress = { application ->
-                            navigationToConversationPage(
-                                navController,
-                                conversationUseCase,
-                                application
-                            )
-                        },
-                        onScreenMediaClick = { url, urls ->
-                            handleScreenMediaClick(
-                                context,
-                                restrictedContentHandleState,
-                                visibilityComposeStateProvider,
-                                url,
-                                urls
-                            )
-                        }
+                route = PageRouteNames.SearchPage,
+                enterTransition = {
+                    fadeIn(tween(200)) + scaleIn(
+                        initialScale = 0.99f,
+                        animationSpec = tween(200)
                     )
+                },
+                exitTransition = {
+                    fadeOut(tween(140))
+                },
+                popEnterTransition = {
+                    fadeIn(tween(160))
+                },
+                popExitTransition = {
+                    fadeOut(tween(140))
                 }
+            ) {
+                val context = LocalContext.current
+                val configuration = LocalConfiguration.current
+                val searchUseCase = LocalUseCaseOfSearch.current
+                val visibilityComposeStateProvider = LocalVisibilityComposeStateProvider.current
+                val coroutineScope = rememberCoroutineScope()
+                val conversationUseCase = LocalUseCaseOfConversation.current
+                SearchPage(
+                    onBioClick = { bio ->
+                        coroutineScope.launch {
+                            onBioClick(context, navController, bio)
+                        }
+                    },
+                    onApplicationLongPress = { application ->
+                        navigationToConversationPage(
+                            navController,
+                            conversationUseCase,
+                            application
+                        )
+                    },
+                    onScreenMediaClick = { url, urls ->
+                        handleScreenMediaClick(
+                            context,
+                            restrictedContentHandleState,
+                            visibilityComposeStateProvider,
+                            url,
+                            urls
+                        )
+                    },
+                    onSessionClick = { session ->
+                        conversationUseCase.updateCurrentSessionBySession(session)
+                        if (configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
+                            navController.navigate(PageRouteNames.ConversationDetailsPage) {
+                                popUpTo(PageRouteNames.ConversationDetailsPage) {
+                                    inclusive = true
+                                }
+                            }
+                        }
+                    },
+                    onCommandClick = { command ->
+                        navController.navigate(command.route) {
+                            launchSingleTop = true
+                        }
+                    }
+                )
             }
 
             composableIf(
@@ -1349,16 +1409,79 @@ fun MainNaviHostPagesContainer(
                     navBackStackEntry = it,
                     onBackClick = navController::navigateUp,
                 ) {
+                    val context = LocalContext.current
+                    val systemUseCase = LocalUseCaseOfSystem.current
+                    val coroutineScope = rememberCoroutineScope()
                     SettingsPage(
-                        onBackClick = navController::navigateUp,
                         onAboutClick = {
                             navController.navigate(PageRouteNames.AboutPage)
                         },
                         onPrivacyAndPermissionClick = {
                             navController.navigate(PageRouteNames.PrivacyPage)
+                        },
+                        onLogClick = {
+                            navController.navigate(PageRouteNames.LogPage)
+                        },
+                        onCliClick = {
+                            navController.navigate(PageRouteNames.CliPage)
+                        },
+                        onUserProfileClick = {
+                            coroutineScope.launch {
+                                onBioClick(
+                                    context,
+                                    navController,
+                                    LocalAccountManager.userInfo
+                                )
+                            }
+                        },
+                        onAccountActionClick = {
+                            coroutineScope.launch {
+                                systemUseCase.loginToggle(context, navController)
+                            }
                         }
                     )
                 }
+            }
+
+            composableIf(
+                test = {
+                    hostContextName == MainActivity.TAG
+                },
+                route = PageRouteNames.LogPage
+            ) {
+                LogViewerPage(
+                    onBackClick = navController::navigateUp
+                )
+            }
+
+            composableIf(
+                test = {
+                    hostContextName == MainActivity.TAG
+                },
+                route = PageRouteNames.CliPage
+            ) {
+                val searchUseCase = LocalUseCaseOfSearch.current
+                CliPage(
+                    onBackClick = navController::navigateUp,
+                    onNavigate = { route ->
+                        navController.navigate(route) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onSwitchTab = { route ->
+                        navController.navigate(route) {
+                            popUpTo(PageRouteNames.CliPage) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
+                    onSearch = { keywords ->
+                        searchUseCase.updateKeywords(keywords)
+                        navController.navigate(PageRouteNames.SearchPage) {
+                            popUpTo(PageRouteNames.CliPage) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                )
             }
 
             composableIf(
@@ -1553,6 +1676,35 @@ fun MainNaviHostPagesContainer(
                     onBackClick = navController::navigateUp,
                 )
             }
+
+            composableIf(
+                test = {
+                    true
+                },
+                route = PageRouteNames.AgentSettingsPage
+            ) {
+                val agentId = it.arguments?.getString(Constants.AGENT_ID)
+                val conversationUseCase = LocalUseCaseOfConversation.current
+                AgentSettingsPage(
+                    agentId = agentId,
+                    onBackClick = navController::navigateUp,
+                    onViewDetail = { agentInfo ->
+                        navigateToAIModelDetailsPage(navController, agentInfo)
+                    },
+                    onDeleted = {
+                        // The chat page has nothing to show anymore: go back to the
+                        // conversation list instead of leaving an empty detail page.
+                        conversationUseCase.updateCurrentSession(null)
+                        val popped = navController.popBackStack(
+                            PageRouteNames.ConversationOverviewPage,
+                            inclusive = false
+                        )
+                        if (!popped) {
+                            navController.navigateUp()
+                        }
+                    }
+                )
+            }
         }
 
         RestrictedContentDialog(
@@ -1566,6 +1718,19 @@ suspend fun publishComposeNaviHostFormedEvent(
     builder: NavGraphBuilder
 ) {
     PurpleLogger.current.d(TAG, "publishComposeNaviHostFormedEvent")
+    try {
+        withTimeoutOrNull(5_000L) {
+            LocalPurple.current.awaitReady()
+        }
+    } catch (cancellationException: CancellationException) {
+        throw cancellationException
+    } catch (throwable: Throwable) {
+        PurpleLogger.current.e(
+            TAG,
+            "wait for Purple readiness before publishing NavHost event failed",
+            throwable
+        )
+    }
     val naviHostParams = NaviHostParams(navController, builder)
     val composeEvent = ComposeEvent(ComposeEvent.EVENT_NAVI_HOST_FORMED, naviHostParams)
     LocalPurpleEventPublisher.current.publishEvent(composeEvent)
@@ -1608,37 +1773,36 @@ fun DesignNaviHostIf(
             modifier = modifier,
             navController = navController,
             startDestination = startDestination,
+            // Only the incoming page is scaled; the outgoing page just fades.
+            // Scaling a large page while the nav bar morphs forced the whole
+            // scene through an extra offscreen pass and caused visible stutter.
             enterTransition = {
-                scaleIn(
-                    initialScale = 0.89f,
-                    animationSpec = tween()
-                ) + fadeIn(
-                    animationSpec = tween()
+                fadeIn(animationSpec = tween(200)) + scaleIn(
+                    initialScale = 0.97f,
+                    animationSpec = tween(220)
                 )
             },
             exitTransition = {
-                scaleOut(
-                    targetScale = 1.11f,
-                    animationSpec = tween()
-                ) + fadeOut(
-                    animationSpec = tween()
-                )
+                fadeOut(animationSpec = tween(140))
             },
             popEnterTransition = {
-                scaleIn(
-                    initialScale = 0.89f,
-                    animationSpec = tween()
-                ) + fadeIn(
-                    animationSpec = tween()
-                )
+                // The page being returned to can be much heavier than the page
+                // being dismissed; fading it in avoids re-scaling a large layer
+                // while the nav bar restores its tabs.
+                fadeIn(animationSpec = tween(160))
             },
             popExitTransition = {
-                scaleOut(
-                    targetScale = 1.11f,
-                    animationSpec = tween()
-                ) + fadeOut(
-                    animationSpec = tween()
-                )
+                fadeOut(animationSpec = tween(140))
+            },
+            // Navigation Compose 2.10 drives predictive-back progress through
+            // these transitions. Without them the system falls back to its own
+            // default animation (fade + scaleOut), so the custom page transition
+            // above is lost while the back gesture is in progress.
+            predictivePopEnterTransition = {
+                fadeIn(animationSpec = tween(160))
+            },
+            predictivePopExitTransition = {
+                fadeOut(animationSpec = tween(140))
             },
             contentAlignment = Alignment.TopCenter,
             builder = {
@@ -1739,6 +1903,55 @@ private fun navigateToAppDetailsPage(
     )
 }
 
+
+/**
+ * The conversation "more" entry doubles as the agent settings entry: for an agent
+ * session it opens the settings sheet, for users/groups it keeps the existing info
+ * sheet.
+ */
+private fun showConversationMoreSheet(
+    context: Context,
+    navController: NavHostController,
+    visibilityComposeStateProvider: VisibilityComposeStateProvider,
+    conversationUseCase: ConversationUseCase,
+    imObj: IMObj,
+    onOpenBio: (Bio) -> Unit,
+) {
+    val agentInfo = imObj.bio as? GenerativeAISessions.AIModelInfo
+    if (agentInfo != null) {
+        // Agent settings are a full page, not a sheet.
+        navigateToAgentSettingsPage(navController, agentInfo.bioId)
+        return
+    }
+    val bottomSheetState = visibilityComposeStateProvider.bottomSheetState()
+    bottomSheetState.show(null) {
+        ConversationDetailsMoreInfoSheetContent(
+            imObj = imObj,
+            onBioClick = onOpenBio,
+            onRequestAddFriend = {},
+            onRequestDeleteFriend = {},
+            onRequestJoinGroup = {},
+            onRequestLeaveGroup = {},
+            onRequestDeleteGroup = {},
+        )
+    }
+}
+
+@SuppressLint("RestrictedApi")
+private fun navigateToAgentSettingsPage(
+    navController: NavHostController,
+    agentId: String,
+) {
+    navController.navigateWithBundle(
+        PageRouteNames.AgentSettingsPage,
+        bundleCreator = {
+            bundleOf().apply {
+                putString(Constants.AGENT_ID, agentId)
+            }
+        }
+    )
+}
+
 @SuppressLint("RestrictedApi")
 private fun navigateToAIModelDetailsPage(
     navController: NavHostController,
@@ -1805,7 +2018,7 @@ private suspend fun navigateToUserProfilePage(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-private fun showPictureViewDialog(
+internal fun showPictureViewDialog(
     context: Context,
     visibilityComposeStateProvider: VisibilityComposeStateProvider,
     data: Any,
@@ -1921,10 +2134,15 @@ private fun showContentSelectionDialog(
         ModuleConstant.MESSAGE_KEY_ON_CONTENT_SELECT_REQUEST,
         contentSelectionRequest
     )
-    val bottomSheetState = visibilityComposeStateProvider.bottomSheetState()
+    val bottomSheetState =
+        visibilityComposeStateProvider.bottomSheetState() as BottomSheetVisibilityComposeState
+    // Content selection uses a flat semi-transparent surface that runs under the
+    // system bars.
+    bottomSheetState.bottomSheetProperties.edgeToEdge = true
 
     bottomSheetState.show(
         hideCallback = {
+            bottomSheetState.bottomSheetProperties.edgeToEdge = false
             LocalMessenger.post(
                 ModuleConstant.MESSAGE_KEY_ON_CONTENT_SELECTION_CLOSE,
                 contentSelectionRequest
@@ -1970,16 +2188,7 @@ fun navigateAudioPlayback(
     mediaRemoteExoUseCase: MediaRemoteExoUseCase
 ) {
     val nowSpaceContentOfAudioPlayer = NowSpaceContent.AudioPlayer(uriProvider = uriProvider)
-    nowSpaceContentUseCase.replaceOrAddContent { existContents ->
-        val oldAudioPlayer = existContents.firstOrNull { existContent ->
-            if (existContent is NowSpaceContent.AudioPlayer) {
-                return@firstOrNull existContent.uriProvider == uriProvider
-            } else {
-                return@firstOrNull false
-            }
-        }
-        oldAudioPlayer to nowSpaceContentOfAudioPlayer
-    }
+    nowSpaceContentUseCase.setAudioPlayerContent(nowSpaceContentOfAudioPlayer)
     val uri =
         uriProvider.provideUri()
     val commonURIJson = CommonURIJson(
@@ -2050,9 +2259,15 @@ fun navigateToCameraActivity(context: Context, navController: NavController) {
         return
     }
     val intent = Intent(context, DesignCameraActivity::class.java)
-    context.startActivityForResult(intent, DesignCameraActivity.REQUEST_CODE)
+    if (context is DesignComponentActivity) {
+        context.launchForResult(intent, DesignCameraActivity.REQUEST_CODE)
+    } else {
+        @Suppress("DEPRECATION")
+        context.startActivityForResult(intent, DesignCameraActivity.REQUEST_CODE)
+    }
 }
 
+@Suppress("DEPRECATION")
 fun navigateToAppSetsLauncherActivity(context: Context) {
     val intent = Intent()
     intent.action = Intent.ACTION_VIEW
@@ -2060,10 +2275,18 @@ fun navigateToAppSetsLauncherActivity(context: Context) {
     runCatching {
         context.startActivity(intent)
         if (context is Activity) {
-            context.overridePendingTransition(
-                android.R.anim.fade_in,
-                android.R.anim.fade_out
-            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                context.overrideActivityTransition(
+                    Activity.OVERRIDE_TRANSITION_OPEN,
+                    android.R.anim.fade_in,
+                    android.R.anim.fade_out
+                )
+            } else {
+                context.overridePendingTransition(
+                    android.R.anim.fade_in,
+                    android.R.anim.fade_out
+                )
+            }
         }
     }.onFailure {
         PurpleLogger.current.d(TAG, "navigateToAppSetsLauncherActivity, failed!, e:${it.message}")
@@ -2131,6 +2354,7 @@ private fun handleImMessageContentClick(
     imMessage: IMMessage<*>,
     conversationUseCase: ConversationUseCase,
     mediaRemoteExoUseCase: MediaRemoteExoUseCase,
+    nowSpaceContentUseCase: NowSpaceContentUseCase,
     visibilityComposeStateProvider: VisibilityComposeStateProvider,
 ) {
     when (imMessage) {
@@ -2142,6 +2366,9 @@ private fun handleImMessageContentClick(
                 imMessage.metadata.description,
                 uri.toString()
             )
+            nowSpaceContentUseCase.setAudioPlayerContent(
+                NowSpaceContent.AudioPlayer(uriProvider = UriProvider.fromUri(uri))
+            )
             mediaRemoteExoUseCase.playOrPauseAudio(context, commonURIJson)
         }
 
@@ -2152,6 +2379,9 @@ private fun handleImMessageContentClick(
                 imMessage.id,
                 imMessage.metadata.description,
                 uri.toString()
+            )
+            nowSpaceContentUseCase.setAudioPlayerContent(
+                NowSpaceContent.AudioPlayer(uriProvider = UriProvider.fromUri(uri))
             )
             mediaRemoteExoUseCase.playOrPauseAudio(context, commonURIJson)
         }

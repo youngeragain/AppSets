@@ -178,3 +178,30 @@
 -dontwarn jdk.jfr.Name
 
 -dontwarn io.netty.internal.tcnative.SSLCredential
+
+-dontwarn com.ning.compress.lzf.LZFException
+-dontwarn net.jpountz.lz4.LZ4SafeDecompressor
+
+# Netty looks up constructors, fields and methods by name at runtime
+# (ReflectiveChannelFactory, AtomicReferenceFieldUpdater, MethodHandles and the
+# leak detector). Obfuscating or shrinking those members makes RabbitMQ fail to
+# open a connection in release builds. Keep the members of reachable Netty
+# classes while still allowing R8 to remove unused transports and codecs.
+-keepclassmembers class io.netty.** { *; }
+
+-dontwarn java.lang.Module
+-dontwarn java.lang.ProcessHandle
+-dontwarn java.lang.foreign.AddressLayout
+-dontwarn java.lang.foreign.Arena
+-dontwarn java.lang.foreign.FunctionDescriptor
+-dontwarn java.lang.foreign.Linker$Option
+-dontwarn java.lang.foreign.Linker
+-dontwarn java.lang.foreign.MemoryLayout
+-dontwarn java.lang.foreign.MemorySegment
+-dontwarn java.lang.foreign.SymbolLookup
+-dontwarn java.lang.foreign.ValueLayout$OfLong
+-dontwarn java.lang.foreign.ValueLayout
+-dontwarn java.lang.management.ManagementFactory
+-dontwarn java.lang.management.RuntimeMXBean
+-dontwarn jdk.jfr.FlightRecorderListener
+-dontwarn jdk.jfr.Registered

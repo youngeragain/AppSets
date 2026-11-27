@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.app.TaskStackBuilder
 import android.content.Intent
+import android.media.MediaMetadataRetriever
+import android.net.Uri
 import android.os.Bundle
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -11,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.CacheBitmapLoader
@@ -29,6 +32,49 @@ import xcj.app.starter.android.util.PurpleLogger
 
 @SuppressLint("UnsafeOptInUsageError")
 class MediaPlayback101Service : MediaLibraryService() {
+
+    /**
+     * Read embedded title/artist/artwork for local audio so the player UI can
+     * show a real album cover instead of a generic placeholder.
+     */
+    private fun createMediaItem(uriString: String): MediaItem {
+        val builder = MediaItem.Builder().setUri(uriString)
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull()
+        val scheme = uri?.scheme
+        if (scheme == "file" || scheme == "content") {
+            runCatching {
+                val retriever = MediaMetadataRetriever()
+                try {
+                    if (scheme == "content") {
+                        retriever.setDataSource(this@MediaPlayback101Service, uri)
+                    } else {
+                        uri?.path?.let(retriever::setDataSource)
+                    }
+                    val metadata = MediaMetadata.Builder()
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let(metadata::setTitle)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let(metadata::setArtist)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let(metadata::setAlbumTitle)
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST)
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let(metadata::setAlbumArtist)
+                    retriever.embeddedPicture?.let { picture ->
+                        metadata.setArtworkData(picture, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+                    }
+                    builder.setMediaMetadata(metadata.build())
+                } finally {
+                    retriever.release()
+                }
+            }
+        }
+        return builder.build()
+    }
+
     private inner class CustomMediaLibrarySessionCallback : MediaLibrarySession.Callback {
         private val TAG = "CustomMediaLibrarySessionCallback"
 
@@ -62,7 +108,7 @@ class MediaPlayback101Service : MediaLibraryService() {
                 // Add custom command to available session commands.
                 commandButton.sessionCommand?.let(availableSessionCommands::add)
             }
-            return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(availableSessionCommands.build())
                 .build()
         }
@@ -89,9 +135,11 @@ class MediaPlayback101Service : MediaLibraryService() {
                 val itemUrl = customCommand.customExtras.getString("url")
                 PurpleLogger.current.d(TAG, "url:${itemUrl}")
                 itemUrl?.let {
-                    val mediaItem = MediaItem.fromUri(it)
+                    val mediaItem = createMediaItem(it)
                     player.setMediaItem(mediaItem)
+                    player.playWhenReady = true
                     player.prepare()
+                    player.play()
                 }
                 return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
             }
@@ -342,9 +390,13 @@ class MediaPlayback101Service : MediaLibraryService() {
 
 
     override fun onDestroy() {
-        mediaLibrarySession.setSessionActivity(getBackStackedActivity())
-        mediaLibrarySession.release()
-        player.release()
+        if (::mediaLibrarySession.isInitialized) {
+            mediaLibrarySession.setSessionActivity(getBackStackedActivity())
+            mediaLibrarySession.release()
+        }
+        if (::player.isInitialized) {
+            player.release()
+        }
         clearListener()
         super.onDestroy()
     }

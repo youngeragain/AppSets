@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import xcj.app.appsets.ui.compose.LocalBackPressedDispatcher
-import xcj.app.starter.android.util.PurpleLogger
 
 private const val TAG = "BackPressHandler"
 
@@ -20,20 +19,16 @@ fun BackPressHandler(onBackPressed: (OnBackPressedCallback?) -> Unit) {
     val backCallback = remember {
         object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                PurpleLogger.current.d(TAG, "OnBackPressedCallback, handleOnBackPressed")
                 currentOnBackPressed(this)
             }
 
             override fun handleOnBackStarted(backEvent: BackEventCompat) {
-                PurpleLogger.current.d(TAG, "OnBackPressedCallback, handleOnBackStarted")
             }
 
             override fun handleOnBackCancelled() {
-                PurpleLogger.current.d(TAG, "OnBackPressedCallback, handleOnBackCancelled")
             }
 
             override fun handleOnBackProgressed(backEvent: BackEventCompat) {
-                PurpleLogger.current.d(TAG, "OnBackPressedCallback, handleOnBackProgressed")
             }
         }
     }
@@ -42,11 +37,9 @@ fun BackPressHandler(onBackPressed: (OnBackPressedCallback?) -> Unit) {
 
     // Whenever there's a new dispatcher set up the callback
     DisposableEffect(backDispatcher) {
-        PurpleLogger.current.d(TAG, "DisposableEffect, addCallback")
         backDispatcher.addCallback(backCallback)
         // When the effect leaves the Composition, or there's a new dispatcher, remove the callback
         onDispose {
-            PurpleLogger.current.d(TAG, "DisposableEffect onDispose, removeCallback")
             backCallback.remove()
         }
     }

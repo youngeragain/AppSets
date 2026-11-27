@@ -12,12 +12,14 @@ import xcj.app.share.http.common.PostFileHelper
 import xcj.app.share.http.model.ContentInfo
 import xcj.app.share.http.model.ContentInfoList
 import xcj.app.share.ui.compose.AppSetsShareActivity
+import xcj.app.share.util.ShareSystem
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.starter.foundation.http.DesignResponse
 import xcj.app.web.webserver.base.ContentDownloadN
 import xcj.app.web.webserver.base.ContentUploadN
 import xcj.app.web.webserver.base.DataProgressInfoPool
 import xcj.app.web.webserver.base.ReadableData
+import xcj.app.web.webserver.base.RecentRequestIds
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.util.UUID
@@ -30,6 +32,19 @@ class ShareServiceImpl : ShareService {
     }
 
     private val postFileHelper = PostFileHelper()
+
+    /**
+     * HTTP clients retry failed uploads. [RecentRequestIds] is shared with the
+     * multipart decoder, so a retried upload is dropped before it creates a
+     * duplicate file, and a retried text message is answered with success.
+     */
+    private fun beginContent(contentId: String?): Boolean {
+        return RecentRequestIds.mark(contentId)
+    }
+
+    private fun rollbackContent(contentId: String?) {
+        RecentRequestIds.unmark(contentId)
+    }
 
     override fun greeting(context: Context, clientHost: String): DesignResponse<String> {
         return DesignResponse(data = "Hello, AppSets Share!")
@@ -129,47 +144,84 @@ class ShareServiceImpl : ShareService {
         context: Context,
         clientHost: String,
         shareToken: String,
-        text: String
+        text: String,
+        contentId: String?,
     ): DesignResponse<Boolean> {
         val shareMethod = getShareMethod(context)
         if (shareMethod == null) {
             return DesignResponse(data = false)
         }
-        val clientInfo = ClientInfo(clientHost)
-        val uuid = UUID.randomUUID().toString()
-        val dataProgressInfo = DataProgressInfoPool.obtainById(uuid)
-        dataProgressInfo.name = text
-        val textLength = text.length.toLong()
-        dataProgressInfo.total = textLength
-        dataProgressInfo.current = textLength
-        PurpleLogger.current.d(
-            TAG,
-            "postText, clientHost:$clientHost, shareToken:$shareToken, text:$text"
-        )
-        shareMethod.dataReceivedProgressListener.onProgress(dataProgressInfo)
-        shareMethod.onContentReceived(DataContent.StringContent(text, clientInfo))
-        return DesignResponse(data = true)
+        RecentRequestIds.initialize(ShareSystem.getShareDirPath())
+        if (!beginContent(contentId)) {
+            PurpleLogger.current.d(
+                TAG,
+                "postText, duplicate contentId:$contentId, ignore retry"
+            )
+            return DesignResponse(data = true)
+        }
+        return try {
+            val clientInfo = ClientInfo(clientHost)
+            val progressId = contentId ?: UUID.randomUUID().toString()
+            val dataProgressInfo = DataProgressInfoPool.obtainById(progressId)
+            dataProgressInfo.name = text
+            val textLength = text.length.toLong()
+            dataProgressInfo.total = textLength
+            dataProgressInfo.current = textLength
+            PurpleLogger.current.d(
+                TAG,
+                "postText, clientHost:$clientHost, shareToken:$shareToken, text:$text"
+            )
+            shareMethod.dataReceivedProgressListener.onProgress(dataProgressInfo)
+            shareMethod.onContentReceived(
+                DataContent.StringContent(text, clientInfo, id = progressId)
+            )
+            DesignResponse(data = true)
+        } catch (e: Exception) {
+            rollbackContent(contentId)
+            throw e
+        }
     }
 
     override fun postFile(
         context: Context,
         clientHost: String,
         shareToken: String,
-        contentUploadN: ContentUploadN
+        contentUploadN: ContentUploadN,
+        contentId: String?,
     ): DesignResponse<Boolean> {
         val shareMethod = getShareMethod(context)
         if (shareMethod == null) {
             return DesignResponse(data = false)
         }
-        val clientInfo = ClientInfo(clientHost)
-        PurpleLogger.current.d(
-            TAG,
-            "postFile, clientHost:$clientHost, shareToken:$shareToken, fileUploadN:${contentUploadN}"
-        )
-        val handleResult =
-            postFileHelper.handleFile(context, shareMethod, clientInfo, contentUploadN)
-
-        return DesignResponse(data = handleResult)
+        RecentRequestIds.initialize(ShareSystem.getShareDirPath())
+        if (!beginContent(contentId)) {
+            PurpleLogger.current.d(
+                TAG,
+                "postFile, duplicate contentId:$contentId, ignore retry"
+            )
+            return DesignResponse(data = true)
+        }
+        return try {
+            val clientInfo = ClientInfo(clientHost)
+            PurpleLogger.current.d(
+                TAG,
+                "postFile, clientHost:$clientHost, shareToken:$shareToken, fileUploadN:$contentUploadN"
+            )
+            val handleResult = postFileHelper.handleFile(
+                context,
+                shareMethod,
+                clientInfo,
+                contentUploadN,
+                contentId
+            )
+            if (!handleResult) {
+                rollbackContent(contentId)
+            }
+            DesignResponse(data = handleResult)
+        } catch (e: Exception) {
+            rollbackContent(contentId)
+            throw e
+        }
     }
 
 

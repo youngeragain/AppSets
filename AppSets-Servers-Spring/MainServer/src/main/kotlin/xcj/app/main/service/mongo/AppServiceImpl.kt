@@ -8,6 +8,7 @@ import xcj.app.main.model.req.AddAppParams
 import xcj.app.main.model.req.UpdateAppParams
 import xcj.app.main.model.res.AppsWithCategory
 import xcj.app.main.model.table.mongo.Application
+import xcj.app.main.util.Helpers
 import xcj.app.main.util.TokenHelper
 import xcj.app.util.PurpleLogger
 
@@ -68,9 +69,18 @@ class AppServiceImpl(
     }
 
     override fun createApplicationByUser(token: String, createAppParams: Map<String, Any?>): DesignResponse<Boolean> {
-        val toJson = gson.toJson(createAppParams)
-        PurpleLogger.current.d(TAG, "createApplicationByUser:\n${toJson}")
-        val addResult = mongoApplicationDaoImpl.addApplicationObject(createAppParams)
+        val uid = tokenHelper.getUidByToken(token)
+        // 不允许客户端指定 _id / 归属人；由服务端写入当前登录用户。
+        val sanitizedParams = createAppParams.toMutableMap().apply {
+            remove("_id")
+            remove("id")
+            this["create_uid"] = uid
+            this["update_uid"] = uid
+            putIfAbsent("app_id", Helpers.generateAppId(this["name"] as? String, null))
+        }
+        val toJson = gson.toJson(sanitizedParams)
+        PurpleLogger.current.d(TAG, "createApplicationByUser:\n$toJson")
+        val addResult = mongoApplicationDaoImpl.addApplicationObject(sanitizedParams)
         return DesignResponse(data = addResult)
     }
 

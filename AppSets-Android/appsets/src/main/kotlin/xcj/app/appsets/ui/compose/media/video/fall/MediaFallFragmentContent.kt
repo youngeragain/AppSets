@@ -1,70 +1,42 @@
 package xcj.app.appsets.ui.compose.media.video.fall
 
 import android.annotation.SuppressLint
+import android.app.PictureInPictureParams
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedContent
+import android.os.Build
+import android.util.Rational
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import xcj.app.appsets.ui.compose.custom_component.ImageButtonComponent
+import xcj.app.appsets.ui.compose.main.MainActivity
 import xcj.app.appsets.ui.compose.media.video.DesignComposedTimeBar
-import xcj.app.appsets.util.InstrumentationHelper
-import xcj.app.appsets.util.ktx.proxyTimeBar
+import xcj.app.appsets.ui.compose.media.video.VideoStats
+import xcj.app.appsets.ui.compose.media.video.ZoomScaleIndicator
+import xcj.app.appsets.ui.compose.media.video.ZoomablePlayerView
+import xcj.app.appsets.ui.viewmodel.MainViewModel
 import xcj.app.starter.android.ActivityThemeInterface
+import xcj.app.starter.android.ktx.asComponentActivityOrNull
 import xcj.app.starter.android.util.PurpleLogger
 
 private const val TAG = "MediaFallFragmentContent"
@@ -85,11 +57,24 @@ fun MediaFallFragmentContent(
     }
 
     val playerViewState = remember {
-        mutableStateOf<PlayerView?>(null)
+        mutableStateOf<ZoomablePlayerView?>(null)
+    }
+    val zoomScale = remember {
+        mutableFloatStateOf(1f)
+    }
+    val avatarUrlState = remember {
+        mutableStateOf<Any?>(null)
+    }
+    val avatarFallbackState = remember {
+        mutableStateOf<String?>(null)
+    }
+    val statsState = remember {
+        mutableStateOf<VideoStats?>(null)
     }
 
+    val configuration = LocalConfiguration.current
     val isNightModeFromSystem =
-        (LocalConfiguration.current.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        (configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     val backgroundColor = if (customNightTheme.value) {
         Color.Black
     } else {
@@ -104,8 +89,42 @@ fun MediaFallFragmentContent(
         animationSpec = tween(350),
         label = "bg_color_animate"
     )
+    val surfaceContainerLow = MaterialTheme.colorScheme.surfaceContainerLow
+    val backgroundBrush = remember(bgColorState, surfaceContainerLow) {
+        Brush.verticalGradient(
+            colors = listOf(
+                bgColorState,
+                if (bgColorState == Color.Black) {
+                    Color(0xFF0B0B0D)
+                } else {
+                    surfaceContainerLow
+                }
+            )
+        )
+    }
+
+    LaunchedEffect(viewModel.videoMediaContent.value) {
+        val currentMediaContent = viewModel.videoMediaContent.value
+        val mediaContent = currentMediaContent?.mediaContent
+        val relateUser = mediaContent?.relateUser
+        avatarUrlState.value = relateUser?.avatarUrl
+        avatarFallbackState.value = relateUser?.name
+        statsState.value = mediaContent?.let {
+            VideoStats(
+                views = it.views,
+                authorName = relateUser?.name,
+                title = it.name
+            )
+        }
+        playerViewState.value?.resetZoom(animated = false)
+    }
+
+    LaunchedEffect(configuration.orientation) {
+        playerViewState.value?.resetZoom(animated = false)
+    }
 
     LaunchedEffect(aspectRadioState.value) {
+        playerViewState.value?.resetZoom(animated = false)
         playerViewState.value?.resizeMode = if (aspectRadioState.value) {
             AspectRatioFrameLayout.RESIZE_MODE_ZOOM
         } else {
@@ -120,7 +139,7 @@ fun MediaFallFragmentContent(
         }
     }
 
-    LaunchedEffect(viewModel.lifecycleState.value) {
+    LaunchedEffect(viewModel.lifecycleState.value, playerViewState.value) {
         val playerView = playerViewState.value
         PurpleLogger.current.d(
             TAG,
@@ -131,22 +150,92 @@ fun MediaFallFragmentContent(
         }
     }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            activityViewModel.detachPlayerView(playerViewState.value)
+            playerViewState.value?.player = null
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(bgColorState)
+            .background(backgroundBrush)
     ) {
         AndroidView(
             modifier = Modifier
                 .fillMaxSize(),
             factory = {
                 val playerView = DesignPlayerViewProvider.providePlayerView(it)
-                playerView.proxyTimeBar(
-                    DesignComposedTimeBar(
-                        it,
-                        customNightTheme,
-                        aspectRadioState
-                    )
+                playerView.onZoomChanged = { scale ->
+                    zoomScale.floatValue = scale
+                }
+                playerView.findViewById<DesignComposedTimeBar>(
+                    androidx.media3.ui.R.id.exo_progress
+                )?.configure(
+                    customNightThemeState = customNightTheme,
+                    aspectRadioState = aspectRadioState,
+                    zoomScaleState = zoomScale,
+                    onResetZoom = { playerView.resetZoom() },
+                    avatarUrlState = avatarUrlState,
+                    avatarFallbackState = avatarFallbackState,
+                    statsState = statsState,
+                    onAvatarLongClick = {
+                        val uid = viewModel.videoMediaContent.value
+                            ?.mediaContent
+                            ?.relateUser
+                            ?.uid
+                        if (!uid.isNullOrEmpty()) {
+                            val intent = Intent(context, MainActivity::class.java).apply {
+                                putExtra(
+                                    MainViewModel.EXTRA_OPEN_USER_PROFILE_ID,
+                                    uid
+                                )
+                            }
+                            val activity = context.asComponentActivityOrNull()
+                            var enteredPip = false
+                            if (activity != null &&
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                activity.packageManager.hasSystemFeature(
+                                    PackageManager.FEATURE_PICTURE_IN_PICTURE
+                                )
+                            ) {
+                                activityViewModel.setPictureInPictureMode(true)
+                                enteredPip = runCatching {
+                                    activity.enterPictureInPictureMode(
+                                        PictureInPictureParams.Builder()
+                                            .setAspectRatio(Rational(16, 9))
+                                            .build()
+                                    )
+                                }.getOrDefault(false)
+                                if (!enteredPip) {
+                                    activityViewModel.setPictureInPictureMode(false)
+                                }
+                            }
+                            if (enteredPip && activity != null) {
+                                // Keep the PiP task alive and open the profile in its own task.
+                                intent.addFlags(
+                                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                                            Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                                )
+                                activity.window.decorView.postDelayed({
+                                    // The activity may be gone by the time the PiP
+                                    // transition settles; never launch from a
+                                    // destroyed host.
+                                    if (!activity.isFinishing && !activity.isDestroyed) {
+                                        context.startActivity(intent)
+                                    }
+                                }, 350L)
+                            } else {
+                                intent.addFlags(
+                                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                                )
+                                context.startActivity(intent)
+                            }
+                        }
+                    }
                 )
                 playerView
             }
@@ -154,179 +243,9 @@ fun MediaFallFragmentContent(
             playerViewState.value = playerView
         }
 
-        MediaContentInfoCard(
-            modifier = Modifier.align(alignment = Alignment.TopCenter),
-            mediaContent = viewModel.videoMediaContent.value
+        ZoomScaleIndicator(
+            zoomScale = { zoomScale.floatValue },
+            modifier = Modifier.align(Alignment.Center)
         )
-    }
-}
-
-@Composable
-fun MediaContentInfoCard(
-    modifier: Modifier = Modifier,
-    mediaContent: VideoMediaContent?
-) {
-    val context = LocalContext.current
-    var miniMode = remember {
-        mutableStateOf(true)
-    }
-    val hapticFeedback = LocalHapticFeedback.current
-    val coroutineScope = rememberCoroutineScope()
-
-    var miniModeJobState = remember {
-        mutableStateOf<Job?>(null)
-    }
-    DisposableEffect(Unit) {
-        miniModeJobState.value = coroutineScope.launch {
-            delay(3000)
-            miniMode.value = false
-            if (mediaContent != null) {
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            }
-        }
-        onDispose {
-            miniModeJobState.value?.cancel()
-        }
-    }
-    val configuration = LocalConfiguration.current
-    val overrideModifier = if (configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-        modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .displayCutoutPadding()
-    } else {
-        modifier
-            .width(TextFieldDefaults.MinWidth * 2)
-            .statusBarsPadding()
-            .displayCutoutPadding()
-    }
-    Box(
-        modifier = overrideModifier
-    ) {
-        Box(
-            modifier = modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                modifier = Modifier
-                    .shadow(24.dp, MaterialTheme.shapes.extraLarge)
-                    .background(
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.shapes.extraLarge
-                    )
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline,
-                        MaterialTheme.shapes.extraLarge
-                    )
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                        onClick = {
-                            miniModeJobState.value?.cancel()
-                            miniMode.value = !miniMode.value
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    )
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .animateContentSize(
-                        animationSpec = spring(
-                            dampingRatio = 0.55f,
-                            stiffness = 180f,
-                        ),
-                        alignment = Alignment.Center
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Spacer(
-                    modifier = Modifier
-                        .background(MaterialTheme.colorScheme.outline, CircleShape)
-                        .width(52.dp)
-                        .height(6.dp)
-                        .clip(CircleShape)
-                )
-                if (!miniMode.value && mediaContent != null) {
-                    Column(
-                        modifier = modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = xcj.app.compose_share.R.drawable.ic_outline_remove_red_eye_24),
-                                contentDescription = "views",
-                                modifier = Modifier.size(14.dp)
-                            )
-                            var viewsText = "${mediaContent.mediaContent.views}"
-                            AnimatedContent(
-                                targetState = viewsText,
-                                transitionSpec = {
-                                    fadeIn(tween()) togetherWith fadeOut(tween())
-                                },
-                                contentAlignment = Alignment.Center
-                            ) { targetViewsText ->
-                                Text(
-                                    text = targetViewsText,
-                                    fontSize = 10.sp
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.animateContentSize(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            FilledTonalButton(
-                                onClick = {
-                                    InstrumentationHelper.invoke(
-                                        context,
-                                        InstrumentationHelper.BACK_CLICK
-                                    )
-                                }
-                            ) {
-                                Text(
-                                    text = stringResource(xcj.app.appsets.R.string.take_a_look),
-                                    fontSize = 10.sp
-                                )
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    InstrumentationHelper.invoke(
-                                        context,
-                                        InstrumentationHelper.BACK_CLICK
-                                    )
-                                }
-                            ) {
-                                Text(
-                                    text = stringResource(xcj.app.appsets.R.string.share),
-                                    fontSize = 10.sp
-                                )
-                            }
-                            Spacer(Modifier.weight(1f))
-                            ImageButtonComponent(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .border(
-                                        1.dp,
-                                        MaterialTheme.colorScheme.outline,
-                                        MaterialTheme.shapes.extraLarge
-                                    ),
-                                onClick = {
-                                    InstrumentationHelper.invoke(
-                                        context,
-                                        InstrumentationHelper.BACK_CLICK
-                                    )
-                                },
-                                uri = mediaContent.mediaContent.relateUser?.avatarUrl
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }

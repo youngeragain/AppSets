@@ -19,7 +19,7 @@
     </insert>
 
     <delete id="deleteFriend">
-        DELTE FROM
+        DELETE FROM
         user_friend_2022
         WHERE
         uid=#{uid} AND friend_uid=#{friendUid}

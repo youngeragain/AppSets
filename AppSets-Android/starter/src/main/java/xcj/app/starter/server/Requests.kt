@@ -1,5 +1,6 @@
 package xcj.app.starter.server
 
+import kotlinx.coroutines.CancellationException
 import xcj.app.starter.foundation.http.DesignResponse
 
 data class HttpRequestFail(
@@ -10,9 +11,13 @@ data class HttpRequestFail(
 suspend inline fun <T> request(
     action: suspend () -> DesignResponse<T>,
 ): Result<T> {
-    val designResponse = runCatching {
+    val designResponse = try {
         action.invoke()
-    }.getOrNull()
+    } catch (cancellationException: CancellationException) {
+        throw cancellationException
+    } catch (exception: Exception) {
+        null
+    }
     if (designResponse == null) {
         val httpRequestFail = HttpRequestFail()
         return Result.failure(httpRequestFail)
@@ -29,7 +34,11 @@ suspend inline fun <T> request(
 suspend inline fun <T> requestRaw(
     action: suspend () -> T,
 ): Result<T> {
-    return runCatching {
-        action()
+    return try {
+        Result.success(action())
+    } catch (cancellationException: CancellationException) {
+        throw cancellationException
+    } catch (exception: Exception) {
+        Result.failure(exception)
     }
 }

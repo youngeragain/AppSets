@@ -13,10 +13,7 @@ class ObservableList<T> {
     var elements: [T] = []
 
     func add(_ t: T) -> Bool {
-        withAnimation{
-            elements.append(t)
-        }
-        
+        elements.append(t)
         return true
     }
 
@@ -24,21 +21,14 @@ class ObservableList<T> {
         if position < 0 || position > elements.count {
             return false
         }
-        withAnimation{
-            elements.insert(t, at: position)
-        }
-     
+        elements.insert(t, at: position)
         return true
     }
 
     func addAll(_ tList: [T]) {
-        withAnimation{
-            for t in tList {
-                elements.append(t)
-              
-            }
+        for t in tList {
+            elements.append(t)
         }
-        
     }
 
     func remove(_ t: T) -> Bool {
@@ -46,10 +36,7 @@ class ObservableList<T> {
             objectAddress(T as AnyObject) == objectAddress(t as AnyObject)
         }
         if let index = findedIndex{
-           _ =  withAnimation{
-                elements.remove(at: index)
-            }
-           
+            elements.remove(at: index)
             return true
         }
         return false
@@ -60,10 +47,7 @@ class ObservableList<T> {
             test(T)
         }
         if let index = findedIndex {
-          _ = withAnimation{
-                elements.remove(at: index)
-            }
-           
+            elements.remove(at: index)
         }
     }
 
@@ -71,21 +55,15 @@ class ObservableList<T> {
         if index < 0 || index > elements.count {
             return
         }
-        withAnimation{
-            elements.remove(at: index)
-            elements.insert(t, at: index)
-        }
-       
+        elements.remove(at: index)
+        elements.insert(t, at: index)
     }
 
     func removeLast() -> Bool {
         if elements.isEmpty {
             return false
         }
-        _ = withAnimation{
-            elements.removeLast()
-        }
-        
+        elements.removeLast()
         return true
     }
 
@@ -93,10 +71,7 @@ class ObservableList<T> {
         if elements.isEmpty {
             return false
         }
-        _ = withAnimation{
-            elements.removeFirst()
-        }
-       
+        elements.removeFirst()
         return true
     }
 
@@ -104,10 +79,7 @@ class ObservableList<T> {
         if elements.isEmpty {
             return true
         }
-        _ = withAnimation{
-            elements.removeAll()
-        }
-       
+        elements.removeAll()
         return true
     }
 

@@ -53,12 +53,11 @@ object ApiProvider {
         return innerProvideForRuntime(apiClazz)
     }
 
-    private var okHttpClientProvider: ModuleOKHttpClientProvider? = null
+    private val okHttpClientProvider: ModuleOKHttpClientProvider by lazy {
+        ModuleOKHttpClientProvider()
+    }
 
     private fun <U> innerProvideForRuntime(apiClazz: Class<U>): U {
-        if (okHttpClientProvider == null) {
-            okHttpClientProvider = ModuleOKHttpClientProvider()
-        }
         return RetrofitProvider.getService(
             baseUrl = makeBaseUrl(apiClazz),
             clazz = apiClazz,
@@ -66,6 +65,7 @@ object ApiProvider {
         )
     }
 
+    @Suppress("UNCHECKED_CAST")
     private fun <U> innerProvideForAndroidStudioPreview(apiClazz: Class<U>): U {
         return Proxy.newProxyInstance(
             apiClazz.classLoader,

@@ -5,8 +5,8 @@ import xcj.app.main.model.req.AddScreenReviewParams
 import xcj.app.main.model.req.AddUserScreenParams
 import xcj.app.main.model.req.AdminReviewScreenParams
 import xcj.app.main.model.req.DeleteUserScreenParams
+import xcj.app.main.model.res.ScreenReviewRes
 import xcj.app.main.model.res.UserScreenRes
-import xcj.app.main.model.table.mysql.ScreenReview
 
 interface UserScreenService {
 
@@ -33,13 +33,13 @@ interface UserScreenService {
         pageSize: Int?
     ): DesignResponse<List<UserScreenRes>>
 
-    fun getScreenReviewsByScreenId(screenId: String, page: Int?, pageSize: Int?): DesignResponse<List<ScreenReview>>
+    fun getScreenReviewsByScreenId(screenId: String, page: Int?, pageSize: Int?): DesignResponse<List<ScreenReviewRes>>
 
     fun addScreenReviews(token: String, addScreenReviewParams: AddScreenReviewParams): DesignResponse<Boolean>
 
     fun screenViewedByUser(token: String?, screenId: String): DesignResponse<Boolean>
 
-    fun screenLikeItByUser(screenId: String, count: Int): DesignResponse<Boolean>
+    fun screenLikeItByUser(token: String, screenId: String): DesignResponse<Boolean>
 
     fun screenCollectByUser(token: String, screenId: String, category: String?): DesignResponse<Boolean>
 

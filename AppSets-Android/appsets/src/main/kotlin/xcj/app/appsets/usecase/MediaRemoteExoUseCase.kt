@@ -23,6 +23,12 @@ class MediaRemoteExoUseCase(
     val audioPlayerState: MutableState<SpotLight.AudioPlayer> =
         mutableStateOf(SpotLight.AudioPlayer())
 
+    /**
+     * Whether the floating audio card is expanded. Minimizing the card hides it
+     * into the bottom navigation bar; tapping the navigation entry restores it.
+     */
+    val isAudioCardVisible: MutableState<Boolean> = mutableStateOf(true)
+
     val isPlaying: Boolean
         get() = remoteExoPlayer.isPlaying()
 
@@ -37,10 +43,12 @@ class MediaRemoteExoUseCase(
     }
 
     fun playAudio(context: Context, musicURLJson: CommonURIJson) {
+        isAudioCardVisible.value = true
         remoteExoPlayer.playAudio(context, musicURLJson)
     }
 
     fun playOrPauseAudio(context: Context, musicURLJson: CommonURIJson) {
+        isAudioCardVisible.value = true
         remoteExoPlayer.playOrPauseAudio(context, musicURLJson)
     }
 

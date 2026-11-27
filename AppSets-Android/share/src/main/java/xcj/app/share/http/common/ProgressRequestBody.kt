@@ -17,10 +17,12 @@ import xcj.app.share.base.DataContent
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.starter.util.ContentType
 import xcj.app.web.webserver.base.DataProgressInfoPool
+import xcj.app.web.webserver.base.ProgressThrottle
 import xcj.app.web.webserver.interfaces.ProgressListener
 import java.io.Closeable
 import java.io.FileDescriptor
 import java.io.FileInputStream
+import java.io.IOException
 import java.io.InputStream
 
 class ProgressRequestBody(
@@ -34,8 +36,6 @@ class ProgressRequestBody(
         private const val TAG = "ProgressRequestBody"
     }
 
-    private var bufferedSink: BufferedSink? = null
-
     override fun contentType(): MediaType? {
         return requestBody.contentType()
     }
@@ -46,7 +46,13 @@ class ProgressRequestBody(
 
     fun contentLength1(): Long {
         if (dataContent is DataContent.UriContent) {
-            return dataContent.androidUriFile?.size ?: requestBody.contentLength()
+            // 0 / unknown means the provider did not report a size: let the
+            // inner body decide (it returns -1 for chunked transfer) instead of
+            // declaring an empty payload.
+            val reportedSize = dataContent.androidUriFile?.size ?: 0L
+            if (reportedSize > 0L) {
+                return reportedSize
+            }
         }
         return requestBody.contentLength()
     }
@@ -58,17 +64,12 @@ class ProgressRequestBody(
 
     override fun writeTo(sink: BufferedSink) {
         PurpleLogger.current.d(TAG, "writeTo")
-        if (bufferedSink == null) {
-            // 将传入的 Sink 包装成 CountingSink
-            bufferedSink = sink(sink).buffer()
-        }
-        val bufferedSink = bufferedSink
-        if (bufferedSink != null) {
-            // 实际执行写入
-            requestBody.writeTo(bufferedSink)
-            // 必须调用 flush，否则最后一部分数据可能不会被写入
-            bufferedSink.flush()
-        }
+        // Do not cache the sink: OkHttp may call writeTo more than once (retry /
+        // redirect), and reusing a flushed sink silently wrote nothing.
+        val countingSink = sink(sink).buffer()
+        requestBody.writeTo(countingSink)
+        // 必须调用 flush，否则最后一部分数据可能不会被写入
+        countingSink.flush()
     }
 
     private fun sink(sink: Sink): Sink {
@@ -76,6 +77,7 @@ class ProgressRequestBody(
 
             var totalBytesWritten: Long = 0L
             var contentLength: Long = 0L
+            val throttle = ProgressThrottle()
 
             override fun write(source: Buffer, byteCount: Long) {
                 super.write(source, byteCount)
@@ -84,7 +86,9 @@ class ProgressRequestBody(
                 }
                 totalBytesWritten += byteCount
                 val progressListener = progressListener
-                if (progressListener != null) {
+                if (progressListener != null &&
+                    throttle.shouldReport(totalBytesWritten, contentLength)
+                ) {
                     val dataProgressInfo = DataProgressInfoPool.obtainById(dataContent.id)
                     dataProgressInfo.total = contentLength
                     dataProgressInfo.current = totalBytesWritten
@@ -107,14 +111,29 @@ fun DataContent.asProgressRequestBody(
         }
 
         is DataContent.UriContent -> {
-            val inputStream =
-                context.applicationContext.contentResolver.openInputStream(this.uri)
-            if (inputStream == null) {
-                return null
-            }
+            // Open the stream inside writeTo so retries get a fresh stream; a
+            // stream opened here was consumed by the first attempt and leaked
+            // when the request was cancelled before being written.
+            val uriContent = this
+            val uri = this.uri
+            val requestBody = object : RequestBody() {
+                override fun contentType(): MediaType? =
+                    ContentType.MULTIPART_FORM_DATA.toMediaTypeOrNull()
 
-            val requestBody =
-                inputStream.toRequestBody(ContentType.MULTIPART_FORM_DATA.toMediaTypeOrNull())
+                override fun contentLength(): Long =
+                    uriContent.androidUriFile?.size ?: -1L
+
+                override fun isOneShot(): Boolean = true
+
+                override fun writeTo(sink: BufferedSink) {
+                    val inputStream =
+                        context.applicationContext.contentResolver.openInputStream(uri)
+                            ?: throw IOException("can not open uri: $uri")
+                    inputStream.use {
+                        sink.writeAll(it.source())
+                    }
+                }
+            }
             return ProgressRequestBody(requestBody, this, progressListener)
         }
 

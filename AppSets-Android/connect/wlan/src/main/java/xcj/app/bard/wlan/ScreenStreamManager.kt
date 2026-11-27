@@ -1,6 +1,7 @@
 package xcj.app.bard.wlan
 
 import android.content.Context
+import android.os.Build
 import android.content.Intent
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -44,11 +45,15 @@ class ScreenStreamManager(
             context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         mediaProjection = mpManager.getMediaProjection(resultCode, data)
 
-        val metrics = DisplayMetrics()
         val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        windowManager.defaultDisplay.getRealMetrics(metrics)
-        val width = metrics.widthPixels
-        val height = metrics.heightPixels
+        val bounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.maximumWindowMetrics.bounds
+        } else {
+            null
+        }
+        val metrics = context.resources.displayMetrics
+        val width = bounds?.width() ?: metrics.widthPixels
+        val height = bounds?.height() ?: metrics.heightPixels
         val dpi = metrics.densityDpi
 
         setupEncoder(width, height)

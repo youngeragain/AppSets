@@ -21,7 +21,6 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import xcj.app.appsets.constants.Constants
@@ -38,6 +37,7 @@ class RemoteExoPlayer(
 
     companion object {
         private const val TAG = "RemoteExoPlayer"
+        private const val PROGRESS_INTERVAL_MS = 250L
     }
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -60,8 +60,24 @@ class RemoteExoPlayer(
 
     @SuppressLint("RestrictedApi")
     private fun initializeController(context: Context, onDone: (() -> Unit)? = null) {
-        if (controllerFuture != null) {
+        if (isBound()) {
+            onDone?.invoke()
             return
+        }
+        val existingFuture = controllerFuture
+        if (existingFuture != null && !existingFuture.isDone) {
+            existingFuture.addListener(
+                { if (isBound()) onDone?.invoke() },
+                MoreExecutors.directExecutor()
+            )
+            return
+        }
+        if (existingFuture != null) {
+            // A previous controller was released or failed. Release the stale
+            // future and allow a fresh connection.
+            runCatching { MediaController.releaseFuture(existingFuture) }
+            controllerFuture = null
+            mediaController = null
         }
         PurpleLogger.current.d(TAG, "initializeController")
         val applicationContext = context.applicationContext
@@ -69,8 +85,8 @@ class RemoteExoPlayer(
             ComponentName(applicationContext, MediaPlayback101Service::class.java)
         val sessionToken = SessionToken(applicationContext, serviceComponent)
         val mediaControllerBuilder = MediaController.Builder(applicationContext, sessionToken)
-        val controllerFuture = mediaControllerBuilder.buildAsync()
-        this.controllerFuture = controllerFuture
+        val future = mediaControllerBuilder.buildAsync()
+        this.controllerFuture = future
         val futureCallback = object : FutureCallback<MediaController> {
             override fun onSuccess(result: MediaController) {
                 PurpleLogger.current.d(TAG, "initializeController, Futures onSuccess")
@@ -80,16 +96,21 @@ class RemoteExoPlayer(
 
             override fun onFailure(t: Throwable) {
                 PurpleLogger.current.d(TAG, "initializeController, Futures onFailure")
+                if (this@RemoteExoPlayer.controllerFuture === future) {
+                    this@RemoteExoPlayer.controllerFuture = null
+                    mediaController = null
+                }
             }
         }
-        Futures.addCallback(controllerFuture, futureCallback, MoreExecutors.directExecutor())
-        controllerFuture.addListener(
+        Futures.addCallback(future, futureCallback, MoreExecutors.directExecutor())
+        future.addListener(
             {
-                onDone?.invoke()
+                if (isBound()) {
+                    onDone?.invoke()
+                }
             },
             MoreExecutors.directExecutor()
         )
-
     }
 
     private fun setupController(controller: MediaController) {
@@ -127,49 +148,76 @@ class RemoteExoPlayer(
                     TAG,
                     "onPlaybackStateChanged:$playbackState"
                 )
-                val mediaController = mediaController ?: return
                 updateAudioPlaybackState(playbackState)
-                if (playbackState == Player.STATE_READY && mediaController.playWhenReady) {
-                    mLifecycleOwner?.lifecycleScope?.launch {
-                        startRetrieveProgress(mediaController)
+                val controller = mediaController ?: return
+                when (playbackState) {
+                    Player.STATE_READY -> {
+                        if (controller.playWhenReady) {
+                            startProgressUpdates(controller)
+                        }
                     }
-                } else if (playbackState == Player.STATE_ENDED) {
+
+                    Player.STATE_BUFFERING,
+                    Player.STATE_ENDED,
+                    Player.STATE_IDLE,
+                        -> endRetrieveProgress()
+                }
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                super.onIsPlayingChanged(isPlaying)
+                val oldState = audioPlayerState.value
+                audioPlayerState.value = oldState.copy(isPlaying = isPlaying)
+                val controller = mediaController ?: return
+                if (isPlaying) {
+                    startProgressUpdates(controller)
+                } else {
                     endRetrieveProgress()
                 }
             }
         }
         controller.addListener(playerListener)
+        updateAudioPlaybackState(controller.playbackState)
+        controller.currentMediaItem?.mediaMetadata?.let { updateMediaMetadata(it) }
+        if (controller.isPlaying) {
+            startProgressUpdates(controller)
+        }
     }
 
     private fun endRetrieveProgress() {
         progressRetrieveJob?.cancel()
+        progressRetrieveJob = null
         PurpleLogger.current.d(TAG, "endRetrieveProgress")
     }
 
-    private suspend fun startRetrieveProgress(mediaController: MediaController) {
-        val itemDurationMills = mediaController.duration
-        PurpleLogger.current.d(TAG, "startRetrieveProgress, duration in ms:${itemDurationMills}")
-        if (itemDurationMills == C.TIME_UNSET) {
-            PurpleLogger.current.d(TAG, "startRetrieveProgress, duration <=0, return!")
+    private fun startProgressUpdates(mediaController: MediaController) {
+        if (progressRetrieveJob?.isActive == true) {
             return
         }
-        progressRetrieveJob?.cancel()
-        progressRetrieveJob = coroutineScope {
-            launch {
-                val oldState = audioPlayerState.value
-                val interval = 30L
-                val count = itemDurationMills / interval
-                for (i in 0..count) {
-                    val newState = oldState.copy(
-                        duration = timestampToMSS(itemDurationMills),
-                        durationRawValue = itemDurationMills,
-                        currentDurationRawValue = mediaController.currentPosition,
-                        currentDuration = timestampToMSS(mediaController.currentPosition)
-                    )
-                    audioPlayerState.value = newState
-                    PurpleLogger.current.d(TAG, "startRetrieveProgress:newState:${newState}")
-                    delay(interval)
+        val owner = mLifecycleOwner ?: return
+        PurpleLogger.current.d(
+            TAG,
+            "startProgressUpdates, duration in ms:${mediaController.duration}"
+        )
+        progressRetrieveJob = owner.lifecycleScope.launch {
+            while (true) {
+                val currentDuration = mediaController.duration
+                if (currentDuration == C.TIME_UNSET || currentDuration <= 0L) {
+                    delay(PROGRESS_INTERVAL_MS)
+                    continue
                 }
+                val currentPosition =
+                    mediaController.currentPosition.coerceIn(0L, currentDuration)
+                val oldState = audioPlayerState.value
+                audioPlayerState.value = oldState.copy(
+                    duration = timestampToMSS(currentDuration),
+                    durationRawValue = currentDuration,
+                    currentDurationRawValue = currentPosition,
+                    currentDuration = timestampToMSS(currentPosition),
+                    playbackState = mediaController.playbackState,
+                    isPlaying = mediaController.isPlaying
+                )
+                delay(PROGRESS_INTERVAL_MS)
             }
         }
     }
@@ -195,13 +243,21 @@ class RemoteExoPlayer(
     }
 
     private fun releaseController() {
-        val controllerFuture = controllerFuture ?: return
-        MediaController.releaseFuture(controllerFuture)
+        endRetrieveProgress()
+        val future = controllerFuture
+        controllerFuture = null
+        mediaController = null
+        future?.let {
+            runCatching { MediaController.releaseFuture(it) }
+        }
     }
 
     private fun updateAudioPlaybackState(state: Int) {
         val oldState = audioPlayerState.value
-        audioPlayerState.value = oldState.copy(playbackState = state)
+        audioPlayerState.value = oldState.copy(
+            playbackState = state,
+            isPlaying = mediaController?.isPlaying == true
+        )
     }
 
     fun playAudio(context: Context, mediaJson: CommonURIJson) {
@@ -214,8 +270,11 @@ class RemoteExoPlayer(
         PurpleLogger.current.d(TAG, "playAudio, mediaController:$mediaController")
         val oldState = audioPlayerState.value
 
-        if (oldState.id == mediaJson.bioId) {
+        if (oldState.id == mediaJson.bioId && mediaController?.currentMediaItem != null) {
             //same audio
+            if (mediaController?.playbackState == Player.STATE_IDLE) {
+                mediaController?.prepare()
+            }
             mediaController?.play()
             return
         }
@@ -259,6 +318,10 @@ class RemoteExoPlayer(
         if (!isBound()) {
             return
         }
+        when (mediaController?.playbackState) {
+            Player.STATE_IDLE -> mediaController?.prepare()
+            Player.STATE_ENDED -> mediaController?.seekTo(0)
+        }
         mediaController?.play()
     }
 
@@ -286,6 +349,7 @@ class RemoteExoPlayer(
 
     override fun onCreate(owner: LifecycleOwner) {
         super.onCreate(owner)
+        mLifecycleOwner = owner
     }
 
     override fun onStart(owner: LifecycleOwner) {
@@ -309,6 +373,7 @@ class RemoteExoPlayer(
     override fun onDestroy(owner: LifecycleOwner) {
         owner.lifecycle.removeObserver(this)
         releaseController()
+        mLifecycleOwner = null
     }
 
     fun isPreparingState(): Boolean {
@@ -322,13 +387,7 @@ class RemoteExoPlayer(
         if (audioPlayer.title == Constants.STR_EMPTY) {
             return true
         }
-        if (audioPlayer.currentDuration == Constants.STR_EMPTY) {
-            return true
-        }
-
-        if (isPlaying()) {
-            return false
-        }
-        return false
+        return audioPlayer.playbackState == Player.STATE_IDLE ||
+                audioPlayer.playbackState == Player.STATE_BUFFERING
     }
 }

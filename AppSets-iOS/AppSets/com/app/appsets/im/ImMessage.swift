@@ -141,13 +141,22 @@ struct IM_Text : ImMessage {
     
     var readableDate: String? = nil
     
-    init(id: String, timestamp: Date, fromInfo: MessageFromInfo, toInfo: MessageToInfo, messageGroupTag: String? = nil, metadata: any MessageMetadata) {
+    init(
+        id: String,
+        timestamp: Date,
+        fromInfo: MessageFromInfo,
+        toInfo: MessageToInfo,
+        messageGroupTag: String? = nil,
+        messageType: String = ImMessageDesignType.TYPE_TEXT,
+        metadata: any MessageMetadata
+    ) {
         self.id = id
         self.metadata = metadata
         self.toInfo = toInfo
         self.timestamp = timestamp
         self.fromInfo = fromInfo
         self.messageGroupTag = messageGroupTag
+        self.messageType = messageType
     }
     
 }

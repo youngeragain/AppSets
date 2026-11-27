@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.runtime.mutableStateListOf
 import androidx.lifecycle.LifecycleObserver
+import kotlinx.coroutines.CancellationException
 import xcj.app.compose_share.dynamic.ComposeLifecycleAware
 import xcj.app.compose_share.dynamic.ComposeMethodsAware
 import xcj.app.compose_share.dynamic.ComposeMethodsWrapper
@@ -73,7 +74,7 @@ class ComposeDynamicUseCase() : ComposeMethodsAware, ComposeLifecycleAware, Life
         }
     }
 
-    fun onDeleteClick(wrapper: ComposeMethodsWrapper) {
+    suspend fun onDeleteClick(wrapper: ComposeMethodsWrapper) {
         val tempMethods = composeMethodsState
         if (tempMethods.isEmpty()) {
             return
@@ -93,6 +94,8 @@ class ComposeDynamicUseCase() : ComposeMethodsAware, ComposeLifecycleAware, Life
             wrapper.iComposeMethods.onComposeDispose("by delete")
             wrapper.iComposeMethods.getStatesHolder().onUnLoad()
             PluginsRegistry.unRegisterByAARByUser(aarName, wrapper.iComposeMethods)
+        } catch (cancellationException: CancellationException) {
+            throw cancellationException
         } catch (e: Exception) {
             PurpleLogger.current.d(TAG, "onDeleteClick, exception:${e.message}")
         }

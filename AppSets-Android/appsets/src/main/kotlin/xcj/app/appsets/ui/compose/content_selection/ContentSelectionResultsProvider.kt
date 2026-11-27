@@ -3,7 +3,10 @@ package xcj.app.appsets.ui.compose.content_selection
 import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import xcj.app.starter.android.ktx.getSystemFileUris
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.starter.android.util.UriProvider
@@ -35,6 +38,9 @@ class ContentSelectionResultsProvider(
 
     private var loading: Boolean = false
 
+    var isLoading by mutableStateOf(mediaStoreType != null)
+        private set
+
     private var pageSize: Int = 32
 
     suspend fun load(context: Context, first: Boolean = false) {
@@ -45,16 +51,22 @@ class ContentSelectionResultsProvider(
             return
         }
         loading = true
-        if (first) {
-            page = 1
-        } else {
-            if (contentUris.size < pageSize) {
-                return
+        isLoading = true
+        try {
+            if (first) {
+                page = 1
             } else {
-                page++
+                if (contentUris.size < pageSize) {
+                    return
+                } else {
+                    page++
+                }
             }
+            getUris(context, page, pageSize)
+        } finally {
+            loading = false
+            isLoading = false
         }
-        getUris(context, page, pageSize)
     }
 
     private suspend fun getUris(context: Context, page: Int, pageSize: Int) {
@@ -88,6 +100,5 @@ class ContentSelectionResultsProvider(
             "getUris, step3"
         )
         contentUris.addAll(pagedSystemPhotosFileUris)
-        loading = false
     }
 }

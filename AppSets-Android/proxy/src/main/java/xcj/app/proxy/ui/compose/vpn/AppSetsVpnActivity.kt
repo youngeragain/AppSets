@@ -1,8 +1,10 @@
 package xcj.app.proxy.ui.compose.vpn
 
+import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withCreated
@@ -35,36 +37,43 @@ class AppSetsVpnActivity : DesignComponentActivity() {
 
     private val viewModel: AppSetsVpnViewModel by viewModels<AppSetsVpnViewModel>()
 
+    private val vpnPrepareLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            startVpnConnectService()
+        }
+    }
+
     public override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             AppSetsTheme {
                 AppSetsVpnMainContent(
                     onConnectButtonClick = {
-                        viewModel.onConnectButtonClick(this, it)
+                        viewModel.onConnectButtonClick(this, it) { intent ->
+                            if (intent != null) {
+                                vpnPrepareLauncher.launch(intent)
+                            } else {
+                                startVpnConnectService()
+                            }
+                        }
                     }
                 )
             }
         }
         lifecycleScope.launch {
             lifecycle.withCreated {
-                viewModel.onActivityCreated(this@AppSetsVpnActivity)
+                viewModel.onActivityCreated()
             }
         }
     }
 
-    override fun onActivityResult(request: Int, result: Int, data: Intent?) {
-        super.onActivityResult(request, result, data)
-        if (result == RESULT_OK) {
-            startService(serviceIntent.setAction(AppSetsVpnService.ACTION_CONNECT))
-        }
-    }
-
-    fun makeMockActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        onActivityResult(requestCode, resultCode, data)
+    private fun startVpnConnectService() {
+        startService(serviceIntent.setAction(AppSetsVpnService.ACTION_CONNECT))
     }
 
     fun disConnectVpnService() {
-        serviceIntent.setAction(AppSetsVpnService.ACTION_DISCONNECT)
+        startService(serviceIntent.setAction(AppSetsVpnService.ACTION_DISCONNECT))
     }
 }

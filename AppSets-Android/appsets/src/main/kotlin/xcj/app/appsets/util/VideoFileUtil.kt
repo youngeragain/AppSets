@@ -39,18 +39,21 @@ object VideoFileUtil {
         mediaMetadataRetriever: MediaMetadataRetriever
     ): Bitmap? {
         return withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 PurpleLogger.current.d(TAG, "fillThumbnail before")
                 mediaMetadataRetriever.setDataSource(context, uri)
                 val thumbnailsBitmap = mediaMetadataRetriever.frameAtTime
-                mediaMetadataRetriever.release()
                 PurpleLogger.current.d(TAG, "fillThumbnail after")
-                return@withContext thumbnailsBitmap
-            }.onFailure {
-                PurpleLogger.current.d(TAG, "fillThumbnail failed!")
+                thumbnailsBitmap
+            } catch (throwable: Throwable) {
+                PurpleLogger.current.d(TAG, "fillThumbnail failed! ${throwable.message}")
+                null
+            } finally {
+                // The retriever owns native resources: release it even when
+                // setDataSource/frameAtTime throws, otherwise every failed
+                // thumbnail extraction leaks one.
+                runCatching { mediaMetadataRetriever.release() }
             }
-            return@withContext null
         }
-
     }
 }

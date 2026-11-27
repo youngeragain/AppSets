@@ -44,6 +44,8 @@ dependencies {
     implementation(libs.spring.boot.data.redis)
     implementation(libs.spring.boot.data.mongodb)
     implementation(libs.spring.boot.amqp)
+    implementation("org.springframework.boot:spring-boot-starter-jdbc")
+    implementation("org.springframework.boot:spring-boot-starter-mail")
 
     //implementation(libs.spring.boot.actuator)
     //implementation(libs.spring.cloud.openfeign)
@@ -62,6 +64,9 @@ dependencies {
     implementation(libs.jsoup)
     implementation(libs.fasterxml.kotlin)
     implementation(libs.qcloud.cos.sts)
+    implementation(libs.yubico.webauthn.core)
+    implementation("com.google.guava:guava:33.3.1-jre")
+    implementation("com.upokecenter:cbor:4.5.6")
 
     kapt(libs.spring.boot.configuration.processor)
 

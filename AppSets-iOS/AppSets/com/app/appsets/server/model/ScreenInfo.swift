@@ -19,7 +19,7 @@ struct ScreenInfo : Bio, Codable {
     let postTime: String?
     let screenContent: String?
     let screenId: String?
-    let isPublic: Int?
+    var isPublic: Int?
     let systemReviewResult: Int?
     let uid: String?
     let userInfo: UserInfo?

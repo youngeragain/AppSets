@@ -5,7 +5,6 @@ import xcj.app.DesignResponse
 import xcj.app.main.dao.mongo.MediaContentDao
 import xcj.app.main.dao.mysql.UserScreenDao
 import xcj.app.main.model.res.MediaContentRes
-import kotlin.random.Random
 
 @Service
 class MediaContentServiceImpl(
@@ -19,17 +18,19 @@ class MediaContentServiceImpl(
     }
 
     override fun getMediaContent(contentType: String, page: Int, pageSize: Int): DesignResponse<List<MediaContentRes>> {
+        val safePage = page.coerceAtLeast(1)
+        val safePageSize = pageSize.coerceIn(1, 100)
         return when (contentType) {
             MEDIA_CONTENT_TYPE_MUSIC -> {
-                getMusicMediaContent(page, pageSize)
+                getMusicMediaContent(safePage, safePageSize)
             }
 
             MEDIA_CONTENT_TYPE_VIDEO -> {
-                getVideoMediaContent(page, pageSize)
+                getVideoMediaContent(safePage, safePageSize)
             }
 
             else -> {
-                getOthersMediaContent(page, pageSize)
+                getOthersMediaContent(safePage, safePageSize)
             }
         }
     }
@@ -46,7 +47,7 @@ class MediaContentServiceImpl(
                 relateUserScreen,
                 it.extraInfo,
                 null,
-                views = Random.nextInt(10000000)
+                views = 0
             )
         }
         return DesignResponse(data = medias)
@@ -64,7 +65,7 @@ class MediaContentServiceImpl(
                 relateUserScreen,
                 it.extraInfo,
                 null,
-                views = Random.nextInt(10000000)
+                views = 0
             )
         }
         return DesignResponse(data = medias)
@@ -82,7 +83,7 @@ class MediaContentServiceImpl(
                 relateUserScreen,
                 it.extraInfo,
                 null,
-                views = Random.nextInt(10000000)
+                views = 0
             )
         }
         return DesignResponse(data = medias)

@@ -1,1 +1,2 @@
--keep class xcj.app.compose_share.**{ *; }
+-keep class xcj.app.compose_share.dynamic.**{ *; }
+-keep class xcj.app.compose_share.purple_module.ComposeEventListener{ *; }

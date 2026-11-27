@@ -9,6 +9,7 @@ class DefinitionsCollector {
     companion object {
         private const val TAG = "DefinitionsCollector"
         private const val DEFINITION_ROOT_FOLDER_NAME = "purple_info"
+        private val gson = Gson()
     }
 
     fun collectDefinitions(
@@ -19,10 +20,11 @@ class DefinitionsCollector {
             TAG,
             "collectDefinitions, purpleContext:$purpleContext"
         )
-        if (purpleContext is SimplePurpleForAndroidContext)
+        if (purpleContext is SimplePurpleForAndroidContext) {
             doAndroidCollectMethod(purpleContext, definitionJsonFileName)
-        else
+        } else {
             doAnotherPlatformCollectMethod()
+        }
     }
 
     private fun doAndroidCollectMethod(
@@ -31,75 +33,89 @@ class DefinitionsCollector {
     ) {
         PurpleLogger.current.d(TAG, "doAndroidCollectMethod")
         val assetManager = LocalApplication.current.assets
-        val definitionFolderName = DEFINITION_ROOT_FOLDER_NAME
-        val gson = Gson()
-        val modulesDefinition = assetManager.list(definitionFolderName)
+        val modulesDefinition = assetManager.list(DEFINITION_ROOT_FOLDER_NAME)
         if (modulesDefinition.isNullOrEmpty()) {
             return
         }
-        PurpleLogger.current.d(
-            TAG,
-            "doAndroidCollectMethod module scopes:\n${modulesDefinition.joinToString("\n") { "${definitionFolderName}/$it" }}"
-        )
+
+        val mergedDefinitions = linkedMapOf<String, MutableSet<String>>()
         modulesDefinition.forEach { folderName ->
-            assetManager.open("${definitionFolderName}/${folderName}/${definitionJsonFileName}")
-                .bufferedReader().use {
-                    PurpleLogger.current.d(
-                        TAG,
-                        "doAndroidCollectMethod collect scope is:${definitionFolderName}/${folderName}"
+            runCatching {
+                assetManager.open(
+                    "$DEFINITION_ROOT_FOLDER_NAME/$folderName/$definitionJsonFileName"
+                ).bufferedReader().use { reader ->
+                    val definitionRawText = reader.readText()
+                    if (definitionRawText.isEmpty()) {
+                        PurpleLogger.current.d(
+                            TAG,
+                            "definitionRawText is empty for module:$folderName"
+                        )
+                        return@use
+                    }
+                    val purpleJsonDefinitions = gson.fromJson<Map<String, List<String>>>(
+                        definitionRawText,
+                        object : TypeToken<Map<String, List<String>>>() {}.type
                     )
-                    val definitionRawText = it.readText()
-                    if (definitionRawText.isNotEmpty()) {
-                        PurpleLogger.current.d(
-                            TAG,
-                            "doAndroidCollectMethod scope[${definitionFolderName}/${folderName}] definition RawText is:$definitionRawText"
-                        )
-                        runCatching {
-                            val purpleJsonDefinitions =
-                                gson.fromJson(
-                                    definitionRawText,
-                                    object : TypeToken<Map<String, List<String>>>() {}
-                                )
-                            purpleJsonDefinitions.forEach { definition ->
-                                if (Anything::class.java.canonicalName == definition.key) {
-                                    purpleContext.definitionAnythingComponents.addAll(definition.value)
-                                    return@forEach
-                                }
-                                val designDefinitionKClass =
-                                    Class.forName(definition.key)
-                                val userCustomKClassSet =
-                                    definition.value.mapNotNull { className ->
-                                        runCatching {
-                                            return@mapNotNull Class.forName(className)
-                                        }.onFailure { tr ->
-                                            PurpleLogger.current.e(
-                                                TAG,
-                                                "doAndroidCollectMethod Class is not found:" + tr.message
-                                            )
-                                        }
-                                        return@mapNotNull null
-                                    }
-                                purpleContext.definitionClassMap[designDefinitionKClass] =
-                                    mutableSetOf<Class<*>>().apply {
-                                        purpleContext.definitionClassMap[designDefinitionKClass]?.let { existClasses ->
-                                            addAll(existClasses)
-                                        }
-                                        addAll(userCustomKClassSet)
-                                    }
-                            }
-                        }.onFailure { throwable ->
-                            PurpleLogger.current.d(
-                                TAG,
-                                "doAndroidCollectMethod, FAILURE, error:${throwable.message}, \n${throwable.stackTraceToString()}"
-                            )
-                        }
-                    } else {
-                        PurpleLogger.current.d(
-                            TAG,
-                            "definitionRawText is nullOrEmpty!!!"
-                        )
+                    purpleJsonDefinitions?.forEach { (definitionKey, classNames) ->
+                        mergedDefinitions
+                            .getOrPut(definitionKey) { linkedSetOf() }
+                            .addAll(classNames)
                     }
                 }
+            }.onFailure { throwable ->
+                PurpleLogger.current.e(
+                    TAG,
+                    "doAndroidCollectMethod failed for module:$folderName",
+                    throwable
+                )
+            }
+        }
+        PurpleLogger.current.d(
+            TAG,
+            "doAndroidCollectMethod, definitionGroups:${mergedDefinitions.size}"
+        )
+        populateDefinitions(
+            purpleContext,
+            mergedDefinitions.mapValues { (_, value) -> value.toList() }
+        )
+    }
+
+    private fun populateDefinitions(
+        purpleContext: PurpleContext,
+        definitions: Map<String, List<String>>,
+    ) {
+        definitions.forEach { (definitionKey, classNames) ->
+            if (Anything::class.java.canonicalName == definitionKey) {
+                purpleContext.definitionAnythingComponents.addAll(classNames)
+                return@forEach
+            }
+            runCatching {
+                val designDefinitionKClass = Class.forName(definitionKey)
+                val userCustomKClassSet = classNames.mapNotNull { className ->
+                    runCatching {
+                        Class.forName(className)
+                    }.onFailure { throwable ->
+                        PurpleLogger.current.e(
+                            TAG,
+                            "definition class not found:$className",
+                            throwable
+                        )
+                    }.getOrNull()
+                }
+                purpleContext.definitionClassMap[designDefinitionKClass] =
+                    mutableSetOf<Class<*>>().apply {
+                        purpleContext.definitionClassMap[designDefinitionKClass]?.let {
+                            addAll(it)
+                        }
+                        addAll(userCustomKClassSet)
+                    }
+            }.onFailure { throwable ->
+                PurpleLogger.current.e(
+                    TAG,
+                    "populateDefinitions failed for:$definitionKey",
+                    throwable
+                )
+            }
         }
     }
 

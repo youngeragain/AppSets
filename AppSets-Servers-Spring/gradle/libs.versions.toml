@@ -28,6 +28,7 @@ xml-bind-api = "4.0.2"
 jsoup = "1.21.1"
 fasterxml-kotlin = "2.18.2"
 qcloud-cos-sts = "3.1.1"
+yubico-webauthn = "2.10.1"
 bouncycastle = "1.78.1"
 slf4j-api = "2.0.16"
 slf4j-simple = "2.0.16"
@@ -53,6 +54,7 @@ xml-bind-api = { group = "jakarta.xml.bind", name = "jakarta.xml.bind-api", vers
 jsoup = { group = "org.jsoup", name = "jsoup", version.ref = "jsoup" }
 fasterxml-kotlin = { group = "com.fasterxml.jackson.module", name = "jackson-module-kotlin", version.ref = "fasterxml-kotlin" }
 qcloud-cos-sts = { group = "com.qcloud", name = "cos-sts_api", version.ref = "qcloud-cos-sts" }
+yubico-webauthn-core = { group = "com.yubico", name = "webauthn-server-core", version.ref = "yubico-webauthn" }
 bouncycastle = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncycastle" }
 retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }
 retrofit-kotlin-coroutines-adapter = { group = "com.jakewharton.retrofit", name = "retrofit2-kotlin-coroutines-adapter", version.ref = "retrofit2-kotlin-coroutines-adapter" }

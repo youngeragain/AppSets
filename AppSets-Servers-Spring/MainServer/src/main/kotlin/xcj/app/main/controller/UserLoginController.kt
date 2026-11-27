@@ -1,22 +1,25 @@
 package xcj.app.main.controller
 
-import org.springframework.validation.BindingResult
-import org.springframework.validation.annotation.Validated
+import jakarta.servlet.http.HttpServletRequest
+import jakarta.validation.Valid
 import org.springframework.web.bind.annotation.*
 import xcj.app.ApiDesignKeys
 import xcj.app.ApiDesignPermission
 import xcj.app.DesignResponse
-import xcj.app.main.ktx.produceExceptionIfBindingResultContains
+import xcj.app.main.model.req.ChangePasswordParams
+import xcj.app.main.model.req.LoginByOtherDeviceParams
 import xcj.app.main.model.req.LoginParams
 import xcj.app.main.model.req.SignupParams
 import xcj.app.main.model.req.TokenTradeInParams
 import xcj.app.main.model.table.mongo.User
 import xcj.app.main.service.UserLoginService
+import xcj.app.main.util.ClientIpResolver
 
 @RequestMapping("/user")
 @RestController
 class UserLoginController(
-    private val loginService: UserLoginService
+    private val loginService: UserLoginService,
+    private val clientIpResolver: ClientIpResolver
 ) {
 
     /**
@@ -27,7 +30,7 @@ class UserLoginController(
     @RequestMapping("token/trade-in")
     fun tokenTradeIn(
         @RequestHeader(name = ApiDesignKeys.TOKEN_MD5) token: String,
-        @Validated @RequestBody tokenTradeInParams: TokenTradeInParams
+        @Valid @RequestBody tokenTradeInParams: TokenTradeInParams
     ): DesignResponse<String> {
         return loginService.tokenTradeIn(token, tokenTradeInParams)
     }
@@ -35,11 +38,10 @@ class UserLoginController(
     @ApiDesignPermission.VersionRequired(200)
     @RequestMapping("login", method = [RequestMethod.POST])
     fun logIn(
-        @Validated @RequestBody loginParams: LoginParams,
-        bindingResult: BindingResult
+        @Valid @RequestBody loginParams: LoginParams,
+        request: HttpServletRequest
     ): DesignResponse<String> {
-        bindingResult.produceExceptionIfBindingResultContains()
-        return loginService.logIn(loginParams)
+        return loginService.logIn(loginParams, clientIpResolver.resolve(request))
     }
 
     /**
@@ -50,27 +52,39 @@ class UserLoginController(
     @RequestMapping("login2", method = [RequestMethod.POST])
     fun logInByOtherDevice(
         @RequestHeader(name = ApiDesignKeys.TOKEN_MD5) token: String,
-        @Validated @RequestBody loginParams: LoginParams
+        @Valid @RequestBody loginParams: LoginByOtherDeviceParams,
+        request: HttpServletRequest
     ): DesignResponse<String> {
-        return loginService.logInByOtherDevice(token, loginParams)
+        return loginService.logInByOtherDevice(token, loginParams, clientIpResolver.resolve(request))
     }
 
     @ApiDesignPermission.VersionRequired(200)
     @RequestMapping("signup", method = [RequestMethod.POST])
     fun signUp(
-        @Validated @RequestBody signupParams: SignupParams
+        @Valid @RequestBody signupParams: SignupParams,
+        request: HttpServletRequest
     ): DesignResponse<Boolean> {
-        return loginService.signUp(signupParams)
+        return loginService.signUp(signupParams, clientIpResolver.resolve(request))
     }
 
     @ApiDesignPermission.VersionRequired(200)
     @RequestMapping("signup/pre", method = [RequestMethod.POST])
     fun preSignUp(
-        @RequestParam("ac", required = true) account: String
+        @RequestParam("ac", required = true) account: String,
+        request: HttpServletRequest
     ): DesignResponse<Boolean> {
-        return loginService.preSignUp(account)
+        return loginService.preSignUp(account, clientIpResolver.resolve(request))
     }
 
+
+    @ApiDesignPermission.LoginRequired
+    @PutMapping("password")
+    fun changePassword(
+        @RequestHeader(name = ApiDesignKeys.TOKEN_MD5) token: String,
+        @Valid @RequestBody params: ChangePasswordParams
+    ): DesignResponse<Boolean> {
+        return loginService.changePassword(token, params)
+    }
 
     @ApiDesignPermission.LoginRequired
     @RequestMapping("signout", method = [RequestMethod.GET])
@@ -82,7 +96,6 @@ class UserLoginController(
 
     @ApiDesignPermission.VersionRequired(200)
     @ApiDesignPermission.LoginRequired
-    @ApiDesignPermission.SpecialRequired("200")
     @RequestMapping("logout/{deleteData}")
     fun logOut(
         @RequestHeader(name = ApiDesignKeys.TOKEN_MD5) token: String,
@@ -102,6 +115,11 @@ class UserLoginController(
         return loginService.logOutByUserId(userId, deleteData)
     }
 
+    /**
+     * 数据迁移/调试接口：必须由管理员调用，禁止匿名写入 Mongo。
+     */
+    @ApiDesignPermission.LoginRequired
+    @ApiDesignPermission.AdministratorRequired
     @RequestMapping("mongo/add", method = [RequestMethod.POST])
     fun addUserToMongo(
         @RequestBody user: User

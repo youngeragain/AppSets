@@ -6,7 +6,15 @@
     <string name="no_devices">No devices</string>
     <string name="nike_name">Nike Name</string>
     <string name="share_settings">Share Settings</string>
+    <string name="share_settings_hint">Configure device identity and transfer behavior</string>
+    <string name="share_device_storage">Device &amp; storage</string>
+    <string name="share_transfer_settings">Transfer settings</string>
+    <string name="share_connection_status">Connection status</string>
+    <string name="share_http_tips">Share over the local network. Both devices need to be connected to the same Wi-Fi or hotspot.</string>
+    <string name="share_server_address">Server address</string>
+    <string name="share_rpc_tips">Discover and transfer content through the RPC service.</string>
     <string name="share_method">Share Method</string>
+    <string name="share_protocol">Protocol</string>
     <string name="clear">Clear</string>
     <string name="server_is_not_boot">Server is not boot</string>
     <string name="server_booted">"Server Booted, Available Address: "</string>
@@ -41,6 +49,7 @@
     <string name="unconnected_or_unknown">Unknown</string>
 
     <string name="connect_failed">Connection failed</string>
+    <string name="send_failed">Sending failed, please retry</string>
     <string name="please_retry">Please retry</string>
     <string name="prefer_download_self">Download by Self</string>
     <string name="share_content_list">Share content list</string>

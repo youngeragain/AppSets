@@ -37,4 +37,10 @@
     <string name="ignore_battery_optimizations_app_usage_des">修改电池策略以便可以及时收到消息。</string>
 
     <string name="please_grant_permission_in_system_application_settings">请到系统设置的应用信息中开启权限</string>
+    <string name="crash_title">应用发生崩溃</string>
+    <string name="crash_message">应用遇到了意外错误，您可以重启应用继续使用。</string>
+    <string name="crash_details">错误详情</string>
+    <string name="crash_show_logs">显示日志</string>
+    <string name="crash_hide_logs">隐藏日志</string>
+    <string name="crash_restart">重启应用</string>
 </resources>

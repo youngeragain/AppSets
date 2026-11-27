@@ -35,8 +35,8 @@ class SimpleCombineSearchService(
         page: Int?,
         pageSize: Int?
     ): DesignResponse<CombineSearchRes> {
-        val limit = pageSize ?: 20
-        val offset = ((page ?: 1) - 1) * limit
+        val limit = (pageSize ?: 20).coerceIn(1, 100)
+        val offset = (((page ?: 1).coerceAtLeast(1)) - 1) * limit
         if (types.isNullOrEmpty() || types == TYPE_ALL) {
             val accountEnc = DigestUtils.md5DigestAsHex(keywords.toByteArray())
             val applicationList = applicationDao.searchApplicationsByKeywords(keywords, limit, offset)

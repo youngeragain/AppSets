@@ -1,5 +1,6 @@
 package xcj.app.appsets.im.model
 
+import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 import xcj.app.appsets.im.Bio
 
@@ -10,6 +11,7 @@ data class CommonURIJson(
     var uri: String,
     val isPlatformUri: Boolean = false
 ) : Bio {
+    @IgnoredOnParcel
     override var bioUrl: Any? = uri
 }
 

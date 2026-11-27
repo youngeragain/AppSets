@@ -33,7 +33,8 @@ class PostFileHelper {
         context: Context,
         shareMethod: HttpShareMethod,
         clientInfo: ClientInfo,
-        contentUploadN: ContentUploadN
+        contentUploadN: ContentUploadN,
+        contentId: String? = null,
     ): Boolean {
         val files = contentUploadN.getContents()
         PurpleLogger.current.d(
@@ -45,7 +46,12 @@ class PostFileHelper {
         }
         files.forEach { file ->
             shareMethod.onContentReceived(
-                DataContent.FileContent(file, null, clientInfo, contentUploadN.id)
+                DataContent.FileContent(
+                    file = file,
+                    out = null,
+                    clientInfo = clientInfo,
+                    id = contentId ?: contentUploadN.id
+                )
             )
         }
         return true

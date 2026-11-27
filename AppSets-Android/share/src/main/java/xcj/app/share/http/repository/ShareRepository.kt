@@ -6,9 +6,15 @@ import android.content.Context
 import android.os.Build
 import androidx.lifecycle.lifecycleScope
 import io.netty.handler.codec.http.HttpHeaderNames
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
@@ -36,8 +42,10 @@ import xcj.app.starter.util.ContentType
 import xcj.app.web.webserver.base.DataProgressInfoPool
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -95,6 +103,12 @@ class ShareRepository() {
 
     private val saveFileExecutors = Executors.newScheduledThreadPool(2)
 
+    /**
+     * Creating a Retrofit/OkHttp stack for every file upload was expensive.
+     * Reuse the API per base URL for the lifetime of the share method.
+     */
+    private val shareApiCache = ConcurrentHashMap<String, ShareApi>()
+
     private fun buildApi(
         baseUrlProvider: BaseUrlProvider,
         okHttpClient: OkHttpClient? = null
@@ -106,6 +120,9 @@ class ShareRepository() {
         }
 
         PurpleLogger.current.d(TAG, "buildApi, baseUrl:$baseUrl")
+        if (okHttpClient == null) {
+            shareApiCache[baseUrl]?.let { return it }
+        }
         runCatching {
             val okHttpClientProvider = if (okHttpClient != null) {
                 Provider { okHttpClient }
@@ -119,6 +136,12 @@ class ShareRepository() {
                     okHttpClientProvider = okHttpClientProvider,
                     reuse = okHttpClientProvider != null
                 )
+            if (okHttpClient == null) {
+                if (shareApiCache.size > 8) {
+                    shareApiCache.clear()
+                }
+                shareApiCache[baseUrl] = shareApi
+            }
             return shareApi
         }.onFailure {
             PurpleLogger.current.d(TAG, "buildApi, baseUrl:$baseUrl, failed:${it.message}")
@@ -131,21 +154,66 @@ class ShareRepository() {
         shareMethod: HttpShareMethod,
         dataSendContentList: List<HttpContent>
     ) = coroutineScope {
-        dataSendContentList.forEach { dataSendContent ->
-            launch {
-                sendContent(context, shareMethod, dataSendContent)
+        // A small amount of concurrency hides network latency for many small
+        // files without opening every descriptor at once. Each item is retried
+        // independently and one failure does not cancel the remaining items.
+        val concurrency = Semaphore(2)
+        dataSendContentList.map { dataSendContent ->
+            async {
+                concurrency.withPermit {
+                    sendContentWithRetry(context, shareMethod, dataSendContent)
+                }
+            }
+        }.awaitAll()
+    }
+
+    private suspend fun sendContentWithRetry(
+        context: Context,
+        shareMethod: HttpShareMethod,
+        dataSendContent: HttpContent,
+        maxAttempts: Int = 3,
+    ): Boolean {
+        var lastError: Exception? = null
+        repeat(maxAttempts) { attempt ->
+            try {
+                val response = sendContent(context, shareMethod, dataSendContent)
+                if (response.success) {
+                    // Guarantee a final 100% event even for chunked URI bodies
+                    // where the content length is not known in advance.
+                    val endProgress = DataProgressInfoPool.makeEnd(dataSendContent.content.id)
+                    endProgress.name = dataSendContent.content.name
+                    shareMethod.dataSendProgressListener.onProgress(endProgress)
+                    return true
+                }
+                lastError = IOException(
+                    "send rejected: code=${response.code}, info=${response.info}"
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+            }
+            if (attempt < maxAttempts - 1) {
+                delay(500L * (attempt + 1))
             }
         }
+        PurpleLogger.current.d(
+            TAG,
+            "sendContentWithRetry, failed after $maxAttempts attempts: " +
+                    "id=${dataSendContent.content.id}, name=${dataSendContent.content.name}, " +
+                    "error=${lastError?.message}"
+        )
+        return false
     }
 
     suspend fun sendContent(
         context: Context,
         shareMethod: HttpShareMethod,
-        dataSendContent: HttpContent
-    ) {
+        dataSendContent: HttpContent,
+    ): DesignResponse<*> {
         val dataContent = dataSendContent.content
 
-        when (dataContent) {
+        return when (dataContent) {
             is DataContent.FileContent -> {
                 PurpleLogger.current.d(TAG, "sendContent, FileContent")
                 postFile(context, shareMethod, dataSendContent.dstDevice, dataContent)
@@ -229,9 +297,15 @@ class ShareRepository() {
             )
             val dataProgressInfoForStart = DataProgressInfoPool.makeStart(dataContent.id)
             shareMethod.dataSendProgressListener.onProgress(dataProgressInfoForStart)
-            api.postText(shareToken = shareDevice.token ?: "", text = dataContent.content)
+            val response =
+                api.postText(
+                    shareToken = shareDevice.token ?: "",
+                    text = dataContent.content,
+                    contentId = dataContent.id
+                )
             val dataProgressInfoForEnd = DataProgressInfoPool.makeEnd(dataContent.id)
             shareMethod.dataSendProgressListener.onProgress(dataProgressInfoForEnd)
+            response
         }
 
     suspend fun postByteArray(
@@ -271,11 +345,13 @@ class ShareRepository() {
             val multiPartBodyPartDescription =
                 "bytes description".toRequestBody(ContentType.TEXT_PLAIN.toMediaTypeOrNull())
 
-            api.postFile(
+            val response = api.postFile(
                 shareToken = shareDevice.token ?: "",
                 multiPartBodyPart = multiPartBodyPart,
-                multiPartBodyPartDescription
+                description = multiPartBodyPartDescription,
+                contentId = dataContent.id
             )
+            response
         }
 
 
@@ -316,11 +392,13 @@ class ShareRepository() {
             val multiPartBodyPartDescription =
                 "file description".toRequestBody(ContentType.TEXT_PLAIN.toMediaTypeOrNull())
 
-            api.postFile(
+            val response = api.postFile(
                 shareToken = shareDevice.token ?: "",
                 multiPartBodyPart = multiPartBodyPart,
-                multiPartBodyPartDescription
+                description = multiPartBodyPartDescription,
+                contentId = dataContent.id
             )
+            response
         }
 
     suspend fun postUri(
@@ -363,7 +441,8 @@ class ShareRepository() {
                 api.postFile(
                     shareToken = shareDevice.token ?: "",
                     multiPartBodyPart = multiPartBodyPart,
-                    description = multiPartBodyPartDescription
+                    description = multiPartBodyPartDescription,
+                    contentId = dataContent.id
                 )
             designResponse
         }

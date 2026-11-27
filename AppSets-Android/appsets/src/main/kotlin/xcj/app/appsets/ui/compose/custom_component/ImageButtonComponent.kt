@@ -2,7 +2,9 @@ package xcj.app.appsets.ui.compose.custom_component
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -23,41 +25,52 @@ fun ImageButtonComponent(
     useImage: Boolean = true,
     uri: Any?,
     resRotate: Float = 0f,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    glass: Boolean = false,
+    selected: Boolean = false,
 ) {
-    if (uri == null) {
-        val overrideModifier = if (onClick == null) {
-            modifier
-                .size(42.dp)
-                .clip(CircleShape)
-        } else {
-            modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onClick)
-        }
-        Box(modifier = overrideModifier)
+    val clickModifier = when {
+        onLongClick != null -> Modifier.combinedClickable(
+            onClick = { onClick?.invoke() },
+            onLongClick = onLongClick
+        )
+
+        onClick != null -> Modifier.clickable(onClick = onClick)
+        else -> Modifier
+    }
+    val backgroundModifier = if (glass) {
+        Modifier
+            .background(
+                MaterialTheme.colorScheme.surfaceVariant.copy(
+                    alpha = if (selected) 0.64f else 0.46f
+                ),
+                CircleShape
+            )
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(
+                    alpha = if (selected) 0.34f else 0.20f
+                ),
+                shape = CircleShape
+            )
     } else {
-        val overrideModifier = if (onClick == null) {
-            modifier
-                .size(42.dp)
-                .background(
-                    MaterialTheme.colorScheme.outline,
-                    CircleShape
-                )
-                .clip(CircleShape)
-        } else {
-            modifier
-                .size(42.dp)
-                .background(
-                    MaterialTheme.colorScheme.outline,
-                    CircleShape
-                )
-                .clip(CircleShape)
-                .clickable(onClick = onClick)
-        }
+        Modifier.background(MaterialTheme.colorScheme.outline, CircleShape)
+    }
+    if (uri == null) {
         Box(
-            modifier = overrideModifier,
+            modifier = modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .then(clickModifier)
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .size(42.dp)
+                .then(backgroundModifier)
+                .clip(CircleShape)
+                .then(clickModifier),
             contentAlignment = Alignment.Center
         ) {
             if (useImage) {

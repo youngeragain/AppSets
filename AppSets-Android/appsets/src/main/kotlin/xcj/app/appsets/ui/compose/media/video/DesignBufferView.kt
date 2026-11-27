@@ -2,6 +2,7 @@ package xcj.app.appsets.ui.compose.media.video
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.util.AttributeSet
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.foundation.layout.size
@@ -13,7 +14,12 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.unit.dp
 
 @SuppressLint("UnsafeOptInUsageError")
-class DesignBufferView(context: Context) : FrameLayout(context) {
+class DesignBufferView @JvmOverloads constructor(
+    context: Context,
+    attrs: AttributeSet? = null,
+    defStyleAttr: Int = 0,
+) : FrameLayout(context, attrs, defStyleAttr) {
+
     init {
         val composeView = ComposeView(context).apply {
             layoutParams = ViewGroup.LayoutParams(

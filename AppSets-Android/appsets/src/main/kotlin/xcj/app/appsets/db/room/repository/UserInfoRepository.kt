@@ -44,6 +44,7 @@ class UserInfoRepository(
         private const val TAG = "UserInfoRepository"
         private var INSTANCE: UserInfoRepository? = null
 
+        @Synchronized
         fun getInstance(): UserInfoRepository {
             if (INSTANCE == null) {
                 val repository = UserInfoRepository(UserInfoDao.getInstance())

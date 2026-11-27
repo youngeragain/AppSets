@@ -28,92 +28,157 @@ class NavigationUseCase : ComposeLifecycleAware {
     val navigationBarStyle: NavigationBarStyle = NavigationBarStyle()
 
     fun initTabItems() {
+        val settings = AppSetsModuleSettings.get()
+        val homeFeatures = settings.appFeatures.homePageFeatures
         val tabs = mutableListOf<TabItem>()
-        val homeFeatures = AppSetsModuleSettings.get().appFeatures.homePageFeatures
-        if (homeFeatures.isEnableAppCentral) {
-            val appCentralTab = TabItem.SampleTabItem(
-                routeName = PageRouteNames.AppsCenterPage,
-                icon = xcj.app.compose_share.R.drawable.ic_outline_shopping_bag_24,
-                isSelect = true,
-                actions = mutableListOf(
-                    TabAction.SampleTabAction(
-                        route = PageRouteNames.ToolsStartPage,
-                        icon = xcj.app.compose_share.R.drawable.ic_architecture_24,
-                        action = TabAction.ACTION_APP_TOOLS,
-                        description = "app tools"
-                    ),
-                    TabAction.SampleTabAction(
-                        route = PageRouteNames.CreateAppPage,
-                        icon = xcj.app.compose_share.R.drawable.ic_appsets_plus,
-                        action = TabAction.ACTION_ADD,
-                        description = "Create Application"
+
+        fun addAppCentralTab() {
+            if (!homeFeatures.isEnableAppCentral) {
+                return
+            }
+            tabs.add(
+                TabItem.SampleTabItem(
+                    routeName = PageRouteNames.AppsCenterPage,
+                    icon = xcj.app.compose_share.R.drawable.ic_outline_shopping_bag_24,
+                    actions = mutableListOf(
+                        TabAction.SampleTabAction(
+                            route = PageRouteNames.ToolsStartPage,
+                            icon = xcj.app.compose_share.R.drawable.ic_architecture_24,
+                            action = TabAction.ACTION_APP_TOOLS,
+                            description = "app tools"
+                        ),
+                        TabAction.SampleTabAction(
+                            route = PageRouteNames.CreateAppPage,
+                            icon = xcj.app.compose_share.R.drawable.ic_appsets_plus,
+                            action = TabAction.ACTION_ADD,
+                            description = "Create Application"
+                        )
                     )
                 )
             )
-            tabs.add(appCentralTab)
-        }
-        if (homeFeatures.isEnableOutSide) {
-            val outSideTab = TabItem.SampleTabItem(
-                routeName = PageRouteNames.OutSidePage,
-                icon = xcj.app.compose_share.R.drawable.ic_explore_24,
-                actions = mutableListOf(
-                    TabAction.SampleTabAction(
-                        route = PageRouteNames.MediaFallPage,
-                        icon = xcj.app.compose_share.R.drawable.ic_slow_motion_video_24,
-                        description = "media fall"
-                    ),
-                    TabAction.SampleTabAction(
-                        route = null,
-                        action = TabAction.ACTION_REFRESH,
-                        icon = xcj.app.compose_share.R.drawable.ic_round_refresh_24,
-                        description = "refresh content"
-                    ),
-                    TabAction.SampleTabAction(
-                        route = PageRouteNames.CreateScreenPage,
-                        action = TabAction.ACTION_ADD,
-                        icon = xcj.app.compose_share.R.drawable.ic_appsets_plus,
-                        description = "add screen"
-                    )
-                )
-            )
-            tabs.add(outSideTab)
         }
 
-        if (homeFeatures.isEnableConversation) {
-            val conversationTab = TabItem.SampleTabItem(
-                routeName = PageRouteNames.ConversationOverviewPage,
-                icon = xcj.app.compose_share.R.drawable.ic_bubble_chart_24,
-                actions = mutableListOf(
-                    TabAction.SampleTabAction(
-                        route = null,
-                        action = TabAction.ACTION_ADD,
-                        icon = xcj.app.compose_share.R.drawable.ic_appsets_plus,
-                        description = "add actions"
+        fun addOutsideTab() {
+            if (!homeFeatures.isEnableOutSide) {
+                return
+            }
+            tabs.add(
+                TabItem.SampleTabItem(
+                    routeName = PageRouteNames.OutSidePage,
+                    icon = xcj.app.compose_share.R.drawable.ic_explore_24,
+                    actions = mutableListOf(
+                        TabAction.SampleTabAction(
+                            route = PageRouteNames.MediaFallPage,
+                            icon = xcj.app.compose_share.R.drawable.ic_slow_motion_video_24,
+                            description = "media fall"
+                        ),
+                        TabAction.SampleTabAction(
+                            route = null,
+                            action = TabAction.ACTION_REFRESH,
+                            icon = xcj.app.compose_share.R.drawable.ic_round_refresh_24,
+                            description = "refresh content"
+                        ),
+                        TabAction.SampleTabAction(
+                            route = PageRouteNames.CreateScreenPage,
+                            icon = xcj.app.compose_share.R.drawable.ic_appsets_plus,
+                            action = TabAction.ACTION_ADD,
+                            description = "add screen"
+                        )
                     )
                 )
             )
-            tabs.add(conversationTab)
         }
 
-        barTabItems.value = tabs
+        fun addConversationTab() {
+            if (!homeFeatures.isEnableConversation) {
+                return
+            }
+            tabs.add(
+                TabItem.SampleTabItem(
+                    routeName = PageRouteNames.ConversationOverviewPage,
+                    icon = xcj.app.compose_share.R.drawable.ic_bubble_chart_24,
+                    actions = mutableListOf(
+                        TabAction.SampleTabAction(
+                            route = null,
+                            action = TabAction.ACTION_ADD,
+                            icon = xcj.app.compose_share.R.drawable.ic_appsets_plus,
+                            description = "add actions"
+                        )
+                    )
+                )
+            )
+        }
+
+        fun addMusicLibraryTab() {
+            if (!homeFeatures.isEnableMusicLibrary) {
+                return
+            }
+            tabs.add(
+                TabItem.SampleTabItem(
+                    routeName = PageRouteNames.MusicLibraryPage,
+                    icon = xcj.app.compose_share.R.drawable.ic_audiotrack_24
+                )
+            )
+        }
+
+        settings.navTabOrder.forEach { tabKey ->
+            when (tabKey) {
+                AppSetsModuleSettings.NAV_TAB_APP_CENTER -> addAppCentralTab()
+                AppSetsModuleSettings.NAV_TAB_OUTSIDE -> addOutsideTab()
+                AppSetsModuleSettings.NAV_TAB_CONVERSATION -> addConversationTab()
+                AppSetsModuleSettings.NAV_TAB_MUSIC -> addMusicLibraryTab()
+            }
+        }
+        // Guard against a persisted/old order that missed a tab.
+        AppSetsModuleSettings.ALL_NAV_TABS
+            .filterNot { key -> settings.navTabOrder.contains(key) }
+            .forEach { tabKey ->
+                when (tabKey) {
+                    AppSetsModuleSettings.NAV_TAB_APP_CENTER -> addAppCentralTab()
+                    AppSetsModuleSettings.NAV_TAB_OUTSIDE -> addOutsideTab()
+                    AppSetsModuleSettings.NAV_TAB_CONVERSATION -> addConversationTab()
+                    AppSetsModuleSettings.NAV_TAB_MUSIC -> addMusicLibraryTab()
+                }
+            }
+
+        val selectedRoute = currentRouteState.value ?: tabs.firstOrNull()?.routeName
+        barTabItems.value = tabs.map { tabItem ->
+            when (tabItem) {
+                is TabItem.SampleTabItem ->
+                    tabItem.copy(isSelect = tabItem.routeName == selectedRoute)
+
+                is TabItem.PlaybackTabItem ->
+                    tabItem.copy(isSelect = tabItem.routeName == selectedRoute)
+            }
+        }
     }
 
     fun invalidateTabItemsOnRouteChanged(
         currentRoute: String?,
         by: String?
     ) {
-        PurpleLogger.current.d(
-            TAG,
-            "invalidateTabItemsOnRouteChanged, lastRoute:${this.lastRoute}," +
-                    " currentRoute:${currentRoute}, by:$by"
-        )
+        val routeChanged = this.currentRouteState.value != currentRoute
+        if (routeChanged) {
+            PurpleLogger.current.d(
+                TAG,
+                "invalidateTabItemsOnRouteChanged, lastRoute:${this.lastRoute}," +
+                        " currentRoute:${currentRoute}, by:$by"
+            )
+        }
         this.lastRoute = this.currentRouteState.value
         this.currentRouteState.value = currentRoute
 
+        // Search is a transient overlay: keep the selected tab stable so the
+        // navigation bar morph does not drop tab actions before animating.
+        val selectionRoute = if (currentRoute == PageRouteNames.SearchPage) {
+            this.lastRoute
+        } else {
+            currentRoute
+        }
         val newTabs = barTabItems.value.map {
             when (it) {
                 is TabItem.SampleTabItem -> {
-                    it.copy(isSelect = it.routeName == currentRoute)
+                    it.copy(isSelect = it.routeName == selectionRoute)
                 }
 
                 is TabItem.PlaybackTabItem -> {

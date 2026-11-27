@@ -1,8 +1,10 @@
 package xcj.app.launcher.ui.compose.standard_home
 
-import android.content.SharedPreferences
-import androidx.core.content.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.gson.Gson
+import kotlinx.coroutines.CancellationException
+import xcj.app.starter.android.datastore.PreferencesStore
+import xcj.app.starter.android.util.PurpleLogger
 import android.graphics.Color as AndroidColor
 
 data class AppsPageSettingsSaveState(
@@ -30,6 +32,8 @@ data class AppsPageSettings(
 ) {
     companion object {
 
+        private const val TAG = "AppsPageSettings"
+
         const val PAGE_BACKGROUND = 0
         const val APP_CARD_BACKGROUND = 1
         const val APP_CARD_APP_NAME_COLOR = 2
@@ -42,12 +46,14 @@ data class AppsPageSettings(
         const val SHARE_PREFERENCES_NAME = "appsets_launcher"
         const val KEY_SETTINGS_NAME = "launcher_settings"
 
-        fun save(
-            sharedPreferences: SharedPreferences,
+        private val settingsKey = stringPreferencesKey(KEY_SETTINGS_NAME)
+
+        suspend fun save(
+            store: PreferencesStore,
             gson: Gson,
-            settings: AppsPageSettings
+            settings: AppsPageSettings,
         ) {
-            runCatching {
+            try {
                 val pageBackgroundState =
                     settings.pageBackgroundState as? WindowHomeBackgroundState.Color
                 val appCardBackgroundState =
@@ -63,28 +69,28 @@ data class AppsPageSettings(
                     settings.appNameFontSize,
                 )
                 val saveStateJson = gson.toJson(saveState)
-                sharedPreferences.edit {
-                    putString(KEY_SETTINGS_NAME, saveStateJson)
-                    apply()
-                }
+                store.put(settingsKey, saveStateJson)
+            } catch (cancellationException: CancellationException) {
+                throw cancellationException
+            } catch (exception: Exception) {
+                PurpleLogger.current.e(TAG, "save failed", exception)
             }
-
         }
 
-        fun restore(
-            sharedPreferences: SharedPreferences,
+        suspend fun restore(
+            store: PreferencesStore,
             gson: Gson,
         ): AppsPageSettings? {
-            runCatching {
-                val saveStateJson = sharedPreferences.getString(KEY_SETTINGS_NAME, null)
-                if (saveStateJson.isNullOrEmpty()) {
+            try {
+                val saveStateJson = store.get(settingsKey, "")
+                if (saveStateJson.isEmpty()) {
                     return null
                 }
                 val saveState = gson.fromJson<AppsPageSettingsSaveState>(
                     saveStateJson,
                     AppsPageSettingsSaveState::class.java
                 )
-                val settings = AppsPageSettings(
+                return AppsPageSettings(
                     WindowHomeBackgroundState.Color(saveState.pageBackgroundColor),
                     WindowHomeBackgroundState.Color(saveState.appCardBackgroundColor),
                     saveState.appCardAppNameColor,
@@ -94,9 +100,12 @@ data class AppsPageSettings(
                     saveState.appIconSize,
                     saveState.appNameFontSize,
                 )
-                return settings
+            } catch (cancellationException: CancellationException) {
+                throw cancellationException
+            } catch (exception: Exception) {
+                PurpleLogger.current.e(TAG, "restore failed", exception)
+                return null
             }
-            return null
         }
     }
 }

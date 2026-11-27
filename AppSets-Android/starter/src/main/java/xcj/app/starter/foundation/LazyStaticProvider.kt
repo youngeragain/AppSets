@@ -22,6 +22,9 @@ class LazyStaticProvider<T> : StaticProvider<T>() {
 
     override fun provider(provider: () -> T?) {
         this.provider = provider
+        // A newly provided value must win over a previously resolved one
+        // (tests and re-initialisation rely on this).
+        t = null
     }
 
     override infix fun provide(t: T?) {

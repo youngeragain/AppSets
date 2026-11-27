@@ -22,21 +22,25 @@ class SimpleUserInfoServiceImpl(
         private const val TAG = "SimpleUserInfoServiceImpl"
     }
 
-    override fun getUserInfoByUid(uid: String): DesignResponse<UserInfoRes> {
+    /**
+     * @param viewerUid 当前请求者；非本人查看时隐藏 email/phone/address 等敏感字段。
+     */
+    override fun getUserInfoByUid(uid: String, viewerUid: String?): DesignResponse<UserInfoRes> {
         val userInfo = userDao.getUserInfoResByUid(uid)
-        return DesignResponse(data = userInfo)
+            ?: return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "User not found!")
+        return DesignResponse(data = if (viewerUid == uid) userInfo else userInfo.publicView())
     }
 
     override fun getUserInfoByToken(token: String): DesignResponse<UserInfoRes> {
         val uid = tokenHelper.getUidByToken(token)
-        return getUserInfoByUid(uid)
+        return getUserInfoByUid(uid, uid)
     }
 
     override fun updateUserInfo(token: String, updateUserInfoParam: UpdateUserInfoParams): DesignResponse<Boolean> {
         PurpleLogger.current.d(TAG, message = "updateUserInfo:${updateUserInfoParam}")
         val uid = tokenHelper.getUidByToken(token)
         if (uid != updateUserInfoParam.uid) {
-            return DesignResponse(info = "Update userInfo with userId:${updateUserInfoParam.uid} failed!", data = false)
+            return DesignResponse(ApiDesignCode.ERROR_CODE_FORBIDDEN, "You can only update your own userInfo!", false)
         }
         val updateUserInfoResult = userInfoDao.updateUserInfo(updateUserInfoParam.toUserInfo())
         return if (updateUserInfoResult == 1) {
@@ -53,12 +57,20 @@ class SimpleUserInfoServiceImpl(
     override fun searchUsersByKeywords(
         keywords: String,
         page: Int?,
-        pageSize: Int?
+        pageSize: Int?,
+        viewerUid: String?
     ): DesignResponse<List<UserInfoRes>> {
+        if (keywords.isBlank() || keywords.length > 64) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "keywords is invalid!")
+        }
         val accountEnc = DigestUtils.md5DigestAsHex(keywords.toByteArray())
-        val limit = pageSize ?: 20
-        val offset = ((page ?: 1) - 1) * limit
+        val limit = (pageSize ?: 20).coerceIn(1, 100)
+        val offset = (((page ?: 1).coerceAtLeast(1)) - 1) * limit
         val userList = userDao.searchUserInfoResByKeywords(accountEnc, keywords, limit, offset)
-        return DesignResponse(data = userList)
+        return DesignResponse(data = userList.map { if (it.uid == viewerUid) it else it.publicView() })
+    }
+
+    private fun UserInfoRes.publicView(): UserInfoRes {
+        return copy(email = null, phone = null, address = null)
     }
 }

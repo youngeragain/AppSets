@@ -10,6 +10,7 @@ import android.content.pm.PackageManager.MATCH_ALL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import xcj.app.starter.android.AppDefinition
 import java.util.UUID
@@ -60,28 +61,30 @@ object PackageUtil {
             val queryIntentActivities =
                 packageManager.queryIntentActivities(launcherIntent, MATCH_ALL)
             PurpleLogger.current.d(TAG, "getLauncherIntentAppDefinitionList 3")
-            val appDefinitions = queryIntentActivities.mapNotNull { resolveInfo ->
-                val app = if (resolveInfo.activityInfo.packageName == minePackageName) {
-                    null
-                } else {
-                    val appDefinition = AppDefinition(
-                        UUID.randomUUID().toString()
-                    )
-                    val applicationInfo = resolveInfo.activityInfo.applicationInfo
-                    appDefinition.applicationInfo = applicationInfo
-                    appDefinition.name =
-                        applicationInfo.loadLabel(context.packageManager).toString()
-                            .trim()
+            val appDefinitions = queryIntentActivities
+                .distinctBy { it.activityInfo.packageName }
+                .mapNotNull { resolveInfo ->
+                    val app = if (resolveInfo.activityInfo.packageName == minePackageName) {
+                        null
+                    } else {
+                        val appDefinition = AppDefinition(
+                            UUID.randomUUID().toString()
+                        )
+                        val applicationInfo = resolveInfo.activityInfo.applicationInfo
+                        appDefinition.applicationInfo = applicationInfo
+                        appDefinition.name =
+                            applicationInfo.loadLabel(context.packageManager).toString()
+                                .trim()
 
-                    appDefinition.icon =
-                        applicationInfo.loadIcon(context.packageManager)
-                    appDefinition
+                        appDefinition.icon =
+                            applicationInfo.loadIcon(context.packageManager)
+                        appDefinition
+                    }
+                    app
                 }
-                app
-            }
             emit(appDefinitions)
             PurpleLogger.current.d(TAG, "getLauncherIntentAppDefinitionList 4")
-        }
+        }.flowOn(Dispatchers.IO)
 
     suspend fun getAppDefinitionByPackageName(
         context: Context,

@@ -26,6 +26,8 @@ dependencies {
     api(libs.kotlin.reflect)
     api(libs.slf4j.api)
     api(libs.kotlinx.coroutines.core)
+    api(libs.spring.context)
+    api(libs.bouncycastle)
 }
 
 /*tasks.withType<KotlinCompile> {

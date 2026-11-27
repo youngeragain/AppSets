@@ -26,7 +26,7 @@
         SET
         deleted=1
         WHERE
-        uid=${uid} AND screen_id=${screenId};
+        uid=#{uid} AND screen_id=#{screenId};
     </update>
     <!--<cache/>-->
 </mapper>

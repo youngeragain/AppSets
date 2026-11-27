@@ -33,6 +33,7 @@ sealed interface ApiDesignPermission {
     annotation class UserRoleRequired(val andRoles: Array<String>, val orRoles: Array<String>) {
         companion object {
             const val ROLE_ADMIN = "admin"
+            const val ROLE_SUB_ADMIN = "sub_admin"
             const val ROLE_DEVELOPER = "developer"
         }
     }

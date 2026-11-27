@@ -18,7 +18,7 @@ import xcj.app.appsets.util.ktx.toastSuspend
 import xcj.app.compose_share.dynamic.ComposeLifecycleAware
 import xcj.app.starter.android.ktx.getSystemFileUri
 import xcj.app.starter.android.util.UriProvider
-import xcj.app.starter.server.request
+import xcj.app.appsets.server.request
 
 class ScreenPostUseCase(
     private val screenRepository: ScreenRepository,

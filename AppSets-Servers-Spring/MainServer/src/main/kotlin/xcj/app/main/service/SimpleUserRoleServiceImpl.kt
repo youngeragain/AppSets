@@ -1,6 +1,8 @@
 package xcj.app.main.service
 
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 import xcj.app.ApiDesignCode
 import xcj.app.ApiDesignPermission
 import xcj.app.DesignResponse
@@ -11,95 +13,113 @@ import xcj.app.main.model.req.UpdateRoleParams
 import xcj.app.main.util.TokenHelper
 
 /**
- * 必须role为admin的才可以设置角色
+ * 角色管理。
+ *
+ * 约束：
+ * - 只允许配置白名单中的角色；
+ * - 不允许移除最后一个 admin；
+ * - admin / sub_admin 都视为管理员，与拦截器语义保持一致。
  */
 @Service
 class SimpleUserRoleServiceImpl(
     private val tokenHelper: TokenHelper,
-    private val roleDao: RoleDao
+    private val roleDao: RoleDao,
+    private val operationAuditService: OperationAuditService,
+    @Value("\${appsets.roles.allowed:admin,sub_admin,developer,user,vip1,vvip1,ad,seed_member,admin1}")
+    allowedRolesConfig: String
 ) : UserRoleService {
+
+    private val allowedRoles = allowedRolesConfig
+        .split(',')
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toSet()
+
+    @Transactional(rollbackFor = [Exception::class])
     override fun addRoleByUid(uid: String, addRoleParams: AddRoleParams): DesignResponse<Boolean> {
-        val userHasRole = roleDao.isUserHasRole(addRoleParams.uid, addRoleParams.role)
+        val role = validateRole(addRoleParams.role)
+            ?: return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "Unknown role:${addRoleParams.role}", false)
+        if (!roleDao.isUserExist(addRoleParams.uid)) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "User not found:${addRoleParams.uid}", false)
+        }
+        val userHasRole = roleDao.isUserHasRole(addRoleParams.uid, role)
         if (userHasRole) {
             return DesignResponse(
                 ApiDesignCode.ERROR_CODE_FATAL,
-                "The userId:${addRoleParams.uid} has  role:${addRoleParams.role}!",
+                "The userId:${addRoleParams.uid} has role:$role!",
                 false
             )
         }
-        val addRoleResult =
-            roleDao.addRole(addRoleParams.uid, addRoleParams.role, uid, addRoleParams.addReason)
+        val addRoleResult = roleDao.addRole(addRoleParams.uid, role, uid, addRoleParams.addReason)
         return if (addRoleResult == 1) {
-            DesignResponse(
-                info = "Add role:${addRoleParams.role} for userId:${addRoleParams.uid} successful!",
-                data = true
-            )
+            operationAuditService.record(uid, null, "ROLE", addRoleParams.uid, "ROLE_ADD", "role=$role", null)
+            DesignResponse(info = "Add role:$role for userId:${addRoleParams.uid} successful!", data = true)
         } else {
-            DesignResponse(
-                ApiDesignCode.ERROR_CODE_FATAL,
-                "Add role:${addRoleParams.role} for userId:${addRoleParams.uid} failed!",
-                data = false
-            )
+            DesignResponse(ApiDesignCode.ERROR_CODE_FATAL, "Add role:$role for userId:${addRoleParams.uid} failed!", false)
         }
     }
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun addRoleByToken(token: String, addRoleParams: AddRoleParams): DesignResponse<Boolean> {
         val uid = tokenHelper.getUidByToken(token)
         return addRoleByUid(uid, addRoleParams)
     }
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun deleteRoleByUid(uid: String, deleteRoleParams: DeleteRoleParams): DesignResponse<Boolean> {
-        val userHasRole = roleDao.isUserHasRole(deleteRoleParams.uid, deleteRoleParams.role)
+        val role = validateRole(deleteRoleParams.role)
+            ?: return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "Unknown role:${deleteRoleParams.role}", false)
+        val userHasRole = roleDao.isUserHasRole(deleteRoleParams.uid, role)
         if (!userHasRole) {
-            return DesignResponse(
-                ApiDesignCode.ERROR_CODE_FATAL,
-                "The userId:${deleteRoleParams.uid} does not have role:${deleteRoleParams.role}!",
-                false
-            )
+            return DesignResponse(ApiDesignCode.ERROR_CODE_FATAL, "The userId:${deleteRoleParams.uid} does not have role:$role!", false)
         }
-        val deleteUserRoleResult = roleDao.deleteUserRole(deleteRoleParams.uid, deleteRoleParams.role)
+        if (wouldRemoveLastAdmin(deleteRoleParams.uid, role)) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_FORBIDDEN, "Cannot remove the last administrator!", false)
+        }
+        val deleteUserRoleResult = roleDao.deleteUserRole(deleteRoleParams.uid, role)
         return if (deleteUserRoleResult == 1) {
-            DesignResponse(
-                info = "Delete userId:${deleteRoleParams.uid}} role:${deleteRoleParams.role} successful!",
-                data = true
-            )
+            operationAuditService.record(uid, null, "ROLE", deleteRoleParams.uid, "ROLE_DELETE", "role=$role", null)
+            DesignResponse(info = "Delete userId:${deleteRoleParams.uid} role:$role successful!", data = true)
         } else {
-            DesignResponse(
-                info = "Delete userId:${deleteRoleParams.uid}} role:${deleteRoleParams.role} failed!",
-                data = false
-            )
+            DesignResponse(info = "Delete userId:${deleteRoleParams.uid} role:$role failed!", data = false)
         }
     }
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun deleteRoleByToken(token: String, deleteRoleParams: DeleteRoleParams): DesignResponse<Boolean> {
         val uid = tokenHelper.getUidByToken(token)
         return deleteRoleByUid(uid, deleteRoleParams)
     }
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun updateRoleByUid(uid: String, updateRoleParams: UpdateRoleParams): DesignResponse<Boolean> {
-        val userHasRole = roleDao.isUserHasRole(updateRoleParams.uid, updateRoleParams.oldRole)
+        val oldRole = validateRole(updateRoleParams.oldRole)
+            ?: return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "Unknown role:${updateRoleParams.oldRole}", false)
+        val newRole = validateRole(updateRoleParams.newRole)
+            ?: return DesignResponse(ApiDesignCode.ERROR_CODE_INVALID_PARAMS, "Unknown role:${updateRoleParams.newRole}", false)
+        val userHasRole = roleDao.isUserHasRole(updateRoleParams.uid, oldRole)
         if (!userHasRole) {
-            return DesignResponse(
-                ApiDesignCode.ERROR_CODE_FATAL,
-                "The userId:${updateRoleParams.uid} has not role:${updateRoleParams.oldRole}",
-                false
-            )
+            return DesignResponse(ApiDesignCode.ERROR_CODE_FATAL, "The userId:${updateRoleParams.uid} has not role:$oldRole", false)
         }
-        val updateUserRoleResult =
-            roleDao.updateUserRole(updateRoleParams.uid, updateRoleParams.oldRole, updateRoleParams.newRole)
+        if (oldRole == newRole) {
+            return DesignResponse(data = true, info = "Role is unchanged!")
+        }
+        if (roleDao.isUserHasRole(updateRoleParams.uid, newRole)) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_FATAL, "The userId:${updateRoleParams.uid} already has role:$newRole!", false)
+        }
+        if (wouldRemoveLastAdmin(updateRoleParams.uid, oldRole)) {
+            return DesignResponse(ApiDesignCode.ERROR_CODE_FORBIDDEN, "Cannot remove the last administrator!", false)
+        }
+        val updateUserRoleResult = roleDao.updateUserRole(updateRoleParams.uid, oldRole, newRole)
         return if (updateUserRoleResult == 1) {
-            DesignResponse(
-                info = "Update userId:${updateRoleParams.uid} old role:${updateRoleParams.oldRole} to new role:${updateRoleParams.newRole} successful!",
-                data = true
-            )
+            operationAuditService.record(uid, null, "ROLE", updateRoleParams.uid, "ROLE_UPDATE", "$oldRole -> $newRole", null)
+            DesignResponse(info = "Update userId:${updateRoleParams.uid} role:$oldRole to $newRole successful!", data = true)
         } else {
-            DesignResponse(
-                info = "Update userId:${updateRoleParams.uid} old role:${updateRoleParams.oldRole} to new role:${updateRoleParams.newRole} failed!",
-                data = false
-            )
+            DesignResponse(info = "Update userId:${updateRoleParams.uid} role:$oldRole to $newRole failed!", data = false)
         }
     }
 
+    @Transactional(rollbackFor = [Exception::class])
     override fun updateRoleByToken(token: String, updateRoleParams: UpdateRoleParams): DesignResponse<Boolean> {
         val uid = tokenHelper.getUidByToken(token)
         return updateRoleByUid(uid, updateRoleParams)
@@ -111,33 +131,38 @@ class SimpleUserRoleServiceImpl(
     }
 
     override fun userRoleIsAdminByUid(uid: String): Boolean {
-        return roleDao.isUserHasRole(uid, ApiDesignPermission.UserRoleRequired.ROLE_ADMIN)
+        val roles = roleDao.getUserRolesByUid(uid).toSet()
+        return ApiDesignPermission.UserRoleRequired.ROLE_ADMIN in roles ||
+                ApiDesignPermission.UserRoleRequired.ROLE_SUB_ADMIN in roles
     }
 
     override fun userHasThoseRolesStrict(token: String, rolesNeeded: Array<String>): Boolean {
         val uid = tokenHelper.getUidByToken(token)
-        val userRoles = roleDao.getUserRolesByUid(uid)
-        val mustCount = rolesNeeded.size
-        var count = 0
-        for (userRole in userRoles) {
-            if (count == mustCount) {
-                break
-            }
-            if (userRole in rolesNeeded) {
-                count++
-            }
-        }
-        return count == mustCount
+        val userRoles = roleDao.getUserRolesByUid(uid).toSet()
+        return rolesNeeded.all { it in userRoles }
     }
 
     override fun userHasThoseRolesNotStrict(token: String, rolesNeeded: Array<String>): Boolean {
         val uid = tokenHelper.getUidByToken(token)
-        val userRoles = roleDao.getUserRolesByUid(uid)
-        for (userRole in userRoles) {
-            if (userRole in rolesNeeded) {
-                return true
-            }
+        val userRoles = roleDao.getUserRolesByUid(uid).toSet()
+        return rolesNeeded.any { it in userRoles }
+    }
+
+    private fun validateRole(role: String?): String? {
+        val normalized = role?.trim().orEmpty()
+        if (normalized.isEmpty() || normalized !in allowedRoles) {
+            return null
         }
-        return false
+        return normalized
+    }
+
+    private fun wouldRemoveLastAdmin(targetUid: String, role: String): Boolean {
+        if (role != ApiDesignPermission.UserRoleRequired.ROLE_ADMIN) {
+            return false
+        }
+        if (!roleDao.isUserHasRole(targetUid, ApiDesignPermission.UserRoleRequired.ROLE_ADMIN)) {
+            return false
+        }
+        return roleDao.countUsersWithRole(ApiDesignPermission.UserRoleRequired.ROLE_ADMIN) <= 1
     }
 }

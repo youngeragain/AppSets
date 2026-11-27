@@ -1,7 +1,7 @@
 package xcj.app.main.dao.mysql
 
 import org.apache.ibatis.annotations.Mapper
-import xcj.app.main.model.table.mysql.ScreenReview
+import xcj.app.main.model.res.ScreenReviewRes
 
 @Mapper
 interface ScreenReviewDao {
@@ -12,7 +12,7 @@ interface ScreenReviewDao {
         orderByTime: Boolean,
         limit: Int?,
         offset: Int?
-    ): List<ScreenReview>
+    ): List<ScreenReviewRes>
 
     fun addScreenReview(
         reviewId: String,

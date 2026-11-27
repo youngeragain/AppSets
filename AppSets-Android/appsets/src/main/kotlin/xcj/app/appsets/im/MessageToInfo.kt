@@ -1,5 +1,6 @@
 package xcj.app.appsets.im
 
+import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 import xcj.app.appsets.im.message.IMMessage
 import xcj.app.appsets.server.model.Application
@@ -15,10 +16,15 @@ data class MessageToInfo(
     val id: String,
     val name: String?
 ) : Bio {
+    @IgnoredOnParcel
     override val bioId: String
         get() = id
+
+    @IgnoredOnParcel
     override val bioName: String?
         get() = name ?: id
+
+    @IgnoredOnParcel
     override var bioUrl: Any? = null
 
     companion object {
@@ -35,7 +41,11 @@ data class MessageToInfo(
             val messageToInfo = when (imObj) {
                 is IMObj.IMSingle -> {
                     MessageToInfo(
-                        toType = IMMessage.TYPE_O2O,
+                        toType = if (imObj.bio is GenerativeAISessions.AIModelInfo) {
+                            IMMessage.TYPE_AGENT
+                        } else {
+                            IMMessage.TYPE_O2O
+                        },
                         iconUrl = iconUrl?.toString(),
                         roles = imObj.userRoles,
                         id = imObj.bio.bioId,

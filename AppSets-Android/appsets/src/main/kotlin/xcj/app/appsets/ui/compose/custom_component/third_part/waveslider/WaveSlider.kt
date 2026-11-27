@@ -27,12 +27,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -108,9 +111,13 @@ fun WaveSlider(
             repeatMode = RepeatMode.Restart
         )
     ).value
+    val sliderState by remember(value) {
+        derivedStateOf {
+            SliderState(value, steps)
+        }
+    }
     Slider(
-        steps = steps,
-        value = value,
+        state = sliderState,
         onValueChangeFinished = {
             onValueChangeFinished(value)
         },
@@ -187,8 +194,8 @@ fun WaveSlider(
                     end = Offset(size.width, centerY)
                 )
                 stepsToTickFractions(sliderState.steps).groupBy {
-                    it > sliderState.valueRange.endInclusive ||
-                            it < sliderState.valueRange.start
+                    it > sliderState.trackRange.endInclusive ||
+                            it < sliderState.trackRange.start
                 }.forEach { (outsideFraction, list) ->
                     drawPoints(
                         points = list.map {

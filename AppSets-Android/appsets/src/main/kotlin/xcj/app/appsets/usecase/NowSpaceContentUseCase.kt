@@ -22,6 +22,16 @@ class NowSpaceContentUseCase() : ComposeLifecycleAware, UserAccountStateAware {
     }
 
     /**
+     * There is only ever one audio player card. Remove stale audio cards before
+     * adding the new one so repeated taps cannot stack multiple cards.
+     */
+    fun setAudioPlayerContent(content: NowSpaceContent.AudioPlayer) {
+        PurpleLogger.current.d(TAG, "setAudioPlayerContent, content:$content")
+        contents.removeAll { it is NowSpaceContent.AudioPlayer }
+        contents.add(content)
+    }
+
+    /**
      * @return pair first is old, maybe null, pair second is new
      */
     fun replaceOrAddContent(replacer: (List<NowSpaceContent>) -> Pair<NowSpaceContent?, NowSpaceContent>) {

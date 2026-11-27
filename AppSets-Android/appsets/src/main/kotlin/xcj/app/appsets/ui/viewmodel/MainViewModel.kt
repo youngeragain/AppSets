@@ -3,6 +3,7 @@ package xcj.app.appsets.ui.viewmodel
 import android.content.Context
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
 import xcj.app.appsets.account.LocalAccountManager
@@ -27,6 +28,13 @@ import xcj.app.starter.android.util.PurpleLogger
 class MainViewModel : BaseIMViewModel() {
     companion object {
         private const val TAG = "MainViewModel"
+        const val EXTRA_OPEN_USER_PROFILE_ID = "open_user_profile_id"
+    }
+
+    val pendingUserProfileId = mutableStateOf<String?>(null)
+
+    fun consumePendingUserProfile() {
+        pendingUserProfileId.value = null
     }
 
     val composeDynamicUseCase: ComposeDynamicUseCase = ComposeDynamicUseCase()
@@ -90,7 +98,9 @@ class MainViewModel : BaseIMViewModel() {
     }
 
     override fun handleIntent(intent: Intent) {
-
+        intent.getStringExtra(EXTRA_OPEN_USER_PROFILE_ID)
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { pendingUserProfileId.value = it }
     }
 
     fun dispatchActivityResult(context: Context, requestCode: Int, resultCode: Int, data: Intent?) {

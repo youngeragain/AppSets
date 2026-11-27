@@ -3,7 +3,6 @@ package xcj.app.appsets.ui.compose.settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -42,20 +39,14 @@ import xcj.app.appsets.ui.compose.custom_component.ImageButtonComponent
 import xcj.app.appsets.ui.compose.custom_component.SwipeContainer
 import xcj.app.appsets.ui.compose.search.LocalAccountUserAvatar
 import xcj.app.appsets.ui.model.state.AccountStatus
-import xcj.app.appsets.ui.model.state.QRCodeInfoScannedState
-import xcj.app.appsets.usecase.QRCodeUseCase
 import xcj.app.appsets.usecase.SystemUseCase
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LiteSettingsSheetContent(
-    qrCodeInfo: QRCodeInfoScannedState?,
     onBioClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onSettingsLoginClick: () -> Unit,
-    onGenQRCodeClick: () -> Unit,
-    onToScanQRCodeClick: () -> Unit,
-    onQRCodeConfirmClick: () -> Unit,
 ) {
     val context = LocalContext.current
     val loginStatusState by LocalAccountManager.accountStatus
@@ -96,46 +87,6 @@ fun LiteSettingsSheetContent(
             }
 
             if (loginStatusState is AccountStatus.Logged) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateContentSize(tween()),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    val qrCode = (qrCodeInfo as? QRCodeInfoScannedState.AppSetsQRCodeInfo)
-                    when (qrCode?.state) {
-                        QRCodeUseCase.QR_STATE_NEW -> {
-                            val qrCodeBitmap = qrCode.bitmap?.asImageBitmap()
-                            if (qrCodeBitmap != null) {
-                                androidx.compose.foundation.Image(
-                                    bitmap = qrCodeBitmap,
-                                    modifier = Modifier
-                                        .border(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outline,
-                                            MaterialTheme.shapes.extraLarge
-                                        )
-                                        .clip(MaterialTheme.shapes.extraLarge),
-                                    contentDescription = null
-                                )
-                            }
-                        }
-
-                        QRCodeUseCase.QR_STATE_SCANNED -> {
-                            Box(Modifier.padding(16.dp)) {
-                                FilledTonalButton(
-                                    onClick = {
-                                        onQRCodeConfirmClick()
-                                    }
-                                ) {
-                                    Text(text = stringResource(xcj.app.appsets.R.string.qrcode_scanned_login_tips))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if (loginStatusState is AccountStatus.Logged) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -154,43 +105,6 @@ fun LiteSettingsSheetContent(
                         text = loginStatusState.userInfo.bioName
                             ?: stringResource(xcj.app.appsets.R.string.jkx)
                     )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth(1f)
-                        .clip(MaterialTheme.shapes.extraLarge)
-                        .clickable(onClick = {
-                            onGenQRCodeClick()
-                        })
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ImageButtonComponent(
-                        useImage = false,
-                        uri = xcj.app.compose_share.R.drawable.ic_outline_qr_code_24,
-                    )
-                    Text(text = stringResource(xcj.app.appsets.R.string.mine_qr_code))
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth(1f)
-                        .clip(MaterialTheme.shapes.extraLarge)
-                        .clickable(
-                            onClick = {
-                                onToScanQRCodeClick()
-                            }
-                        )
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ImageButtonComponent(
-                        useImage = false,
-                        uri = xcj.app.compose_share.R.drawable.ic_outline_qr_code_scanner_24,
-                    )
-                    Text(text = stringResource(xcj.app.appsets.R.string.scan_qr_code))
                 }
             }
 

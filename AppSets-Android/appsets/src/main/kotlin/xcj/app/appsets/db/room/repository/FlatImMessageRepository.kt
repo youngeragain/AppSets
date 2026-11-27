@@ -9,8 +9,10 @@ import xcj.app.appsets.db.room.dao.UserInfoDao
 import xcj.app.appsets.db.room.dao.UserRelationDao
 import xcj.app.appsets.db.room.entity.FlatImMessage
 import xcj.app.appsets.db.room.entity.UserRelation
+import xcj.app.appsets.im.GenerativeAISessions
 import xcj.app.appsets.im.IMMessageGenerator
 import xcj.app.appsets.im.MessageFromInfo
+import xcj.app.appsets.im.MessageStatus
 import xcj.app.appsets.im.MessageToInfo
 import xcj.app.appsets.im.message.IMMessage
 import xcj.app.appsets.server.model.Application
@@ -33,17 +35,96 @@ class FlatImMessageRepository private constructor(
      * 如果是单聊消息，接收者信息为当前登录者
      * 如果是群组消息，接收者信息为群组，暂时不需要考虑
      */
-    suspend fun saveImMessage(imMessage: IMMessage<*>) {
-        PurpleLogger.current.d(TAG, "saveImMessage")
-        addFlatImMessage(imMessage)
+    suspend fun saveImMessage(
+        imMessage: IMMessage<*>,
+        status: String = MessageStatus.SENT,
+        attempts: Int = 0,
+        failureReason: String? = null,
+    ) {
+        PurpleLogger.current.d(TAG, "saveImMessage, status:$status")
+        addFlatImMessage(imMessage, status, attempts, failureReason)
         saveUserInfoIfNeeded(imMessage)
         saveGroupInfoIfNeeded(imMessage)
     }
 
-    private suspend fun addFlatImMessage(imMessage: IMMessage<*>) = withContext(Dispatchers.IO) {
-        PurpleLogger.current.d(TAG, "addFlatImMessage")
-        val flatImMessage = FlatImMessage.parseFromImMessage(imMessage)
+    private suspend fun addFlatImMessage(
+        imMessage: IMMessage<*>,
+        status: String,
+        attempts: Int,
+        failureReason: String?,
+    ) = withContext(Dispatchers.IO) {
+        PurpleLogger.current.d(TAG, "addFlatImMessage, status:$status")
+        val flatImMessage = FlatImMessage.parseFromImMessage(
+            imMessage,
+            status = status,
+            attempts = attempts,
+            failureReason = failureReason
+        )
         flatImMessageDao.addFlatImMessage(flatImMessage)
+    }
+
+    suspend fun updateImMessageStatus(
+        id: String,
+        status: String,
+        attempts: Int,
+        failureReason: String?,
+    ) {
+        flatImMessageDao.updateImMessageStatus(id, status, attempts, failureReason)
+    }
+
+    /**
+     * The outbox: messages that were written locally but not delivered yet, oldest
+     * first. They are re-sent when the IM connection becomes available.
+     */
+    suspend fun getPendingImMessages(): List<IMMessage<*>> = withContext(Dispatchers.IO) {
+        val rows = flatImMessageDao.getPendingImMessages()
+        if (rows.isEmpty()) {
+            return@withContext emptyList()
+        }
+        rows.mapNotNull { row -> generateFromFlatImMessage(row) }
+    }
+
+    private suspend fun generateFromFlatImMessage(
+        flatImMessage: FlatImMessage,
+    ): IMMessage<*>? {
+        val loggedUserInfo = LocalAccountManager.userInfo
+        val fromInfo = if (flatImMessage.uid == loggedUserInfo.uid) {
+            MessageFromInfo(
+                loggedUserInfo.uid,
+                loggedUserInfo.bioName,
+                loggedUserInfo.avatarUrl,
+                loggedUserInfo.roles
+            ).also { it.bioUrl = loggedUserInfo.bioUrl }
+        } else {
+            val userInfo = userInfoDao.getUserInfoByUid(flatImMessage.uid)
+            MessageFromInfo(
+                flatImMessage.uid,
+                userInfo?.bioName,
+                userInfo?.avatarUrl,
+                userInfo?.roles
+            ).also { it.bioUrl = userInfo?.bioUrl }
+        }
+        val toId = flatImMessage.toId ?: return null
+        val toInfo = if (flatImMessage.toType == IMMessage.TYPE_O2M) {
+            val group = groupInfoDao.getGroups(toId).firstOrNull()
+            MessageToInfo(
+                IMMessage.TYPE_O2M,
+                group?.iconUrl,
+                null,
+                toId,
+                group?.bioName
+            ).also { it.bioUrl = group?.bioUrl }
+        } else {
+            val userInfo = userInfoDao.getUserInfoByUid(toId)
+            MessageToInfo(
+                IMMessage.TYPE_O2O,
+                userInfo?.avatarUrl,
+                userInfo?.roles,
+                toId,
+                userInfo?.bioName
+            ).also { it.bioUrl = userInfo?.bioUrl }
+        }
+        return IMMessageGenerator.generateByLocalDb(flatImMessage, fromInfo, toInfo)
     }
 
     private suspend fun saveGroupInfoIfNeeded(imMessage: IMMessage<*>) =
@@ -270,6 +351,63 @@ class FlatImMessageRepository private constructor(
             IMMessageGenerator.generateByLocalDb(flatImMessage, fromInfo, toInfo)
         }
         return@withContext imMessageList
+    }
+
+    /**
+     * Messages of an agent conversation. Agent messages live in the normal message
+     * table, marked with `toType = agent` and the stable agent id as `toId`.
+     */
+    suspend fun getImMessageListByAgent(
+        agentInfo: GenerativeAISessions.AIModelInfo,
+        page: Int = 1,
+        pageSize: Int = 20,
+    ): List<IMMessage<*>>? = withContext(Dispatchers.IO) {
+        val flatImMessageList = flatImMessageDao.getFlatImMessageByAgentId(
+            agentInfo.bioId,
+            pageSize,
+            (page - 1) * pageSize
+        ).reversed()
+        if (flatImMessageList.isEmpty()) {
+            return@withContext null
+        }
+        val loggedUserInfo = LocalAccountManager.userInfo
+        val agentFromInfo = MessageFromInfo(
+            agentInfo.bioId,
+            agentInfo.bioName,
+            null
+        ).apply { bioUrl = agentInfo.bioUrl }
+        val loggedFromInfo = MessageFromInfo(
+            loggedUserInfo.uid,
+            loggedUserInfo.bioName,
+            loggedUserInfo.avatarUrl,
+            loggedUserInfo.roles
+        ).apply { bioUrl = loggedUserInfo.bioUrl }
+        val agentToInfo = MessageToInfo(
+            IMMessage.TYPE_AGENT,
+            agentInfo.bioUrl?.toString(),
+            null,
+            agentInfo.bioId,
+            agentInfo.bioName
+        ).apply { bioUrl = agentInfo.bioUrl }
+        val loggedToInfo = MessageToInfo(
+            IMMessage.TYPE_O2O,
+            loggedUserInfo.avatarUrl,
+            loggedUserInfo.roles,
+            loggedUserInfo.bioId,
+            loggedUserInfo.bioName
+        ).apply { bioUrl = loggedUserInfo.bioUrl }
+        flatImMessageList.mapNotNull { flatImMessage ->
+            val fromLoggedUser = flatImMessage.uid == loggedUserInfo.uid
+            IMMessageGenerator.generateByLocalDb(
+                flatImMessage,
+                messageFromInfo = if (fromLoggedUser) loggedFromInfo else agentFromInfo,
+                messageToInfo = if (fromLoggedUser) agentToInfo else loggedToInfo
+            )
+        }
+    }
+
+    suspend fun deleteAgentConversation(agentId: String) = withContext(Dispatchers.IO) {
+        flatImMessageDao.deleteFlatImMessagesByAgentId(agentId)
     }
 
     private suspend fun getUserInfoByUids(uids: List<String>): List<UserInfo> = withContext(

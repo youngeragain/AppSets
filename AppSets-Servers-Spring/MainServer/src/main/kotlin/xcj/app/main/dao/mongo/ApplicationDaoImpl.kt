@@ -8,6 +8,7 @@ import org.springframework.data.mongodb.core.query.Query
 import org.springframework.stereotype.Component
 import xcj.app.main.model.table.mongo.Application
 import xcj.app.main.service.mongo.ApplicationCategory
+import java.util.regex.Pattern
 
 @Component
 class ApplicationDaoImpl(private val mongoTemplate: MongoTemplate) : ApplicationDao {
@@ -49,10 +50,10 @@ class ApplicationDaoImpl(private val mongoTemplate: MongoTemplate) : Application
     }
 
     override fun updateApplication(app: Application): Boolean {
-        mongoTemplate.update(Application::class.java)
+        val previous = mongoTemplate.update(Application::class.java)
             .matching(Query.query(Criteria.where("app_id").`is`(app.appId)))
             .replaceWith(app).findAndReplaceValue()
-        return false
+        return previous != null
     }
 
     override fun getApplicationsByCategoryPaged(
@@ -97,13 +98,16 @@ class ApplicationDaoImpl(private val mongoTemplate: MongoTemplate) : Application
 
     override fun searchApplicationsByKeywords(keywords: String, limit: Int, offset: Int): List<Application>? {
         return try {
-            val query = Query.query(Criteria.where("name").regex(keywords))
-            val applications = mongoTemplate.find(
+            // 关键字必须是字面量，否则用户可以构造正则造成 ReDoS / 越权匹配。
+            val escapedKeywords = Pattern.quote(keywords)
+            val query = Query.query(Criteria.where("name").regex(escapedKeywords))
+                .skip(offset.toLong())
+                .limit(limit)
+            mongoTemplate.find(
                 query,
                 Application::class.java,
                 "Application"
             )
-            applications
         } catch (e: Exception) {
             e.printStackTrace()
             null

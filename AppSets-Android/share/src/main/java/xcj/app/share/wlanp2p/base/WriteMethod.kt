@@ -24,19 +24,33 @@ interface WriteMethod : Closeable {
         writtenLength: Long,
         contentChunkBytes: ByteArray,
         startIndex: Int,
-        length: Int
+        length: Int,
     )
 
-    suspend fun writeUriContent(context: Context, uri: Uri)
+    suspend fun writeUriContent(
+        context: Context,
+        uri: Uri,
+        uuid: String,
+        frameVersion: Int = 1,
+        resumeOffset: Long = 0L,
+        resumeKey: String? = null,
+    )
 
-    suspend fun writeFileContent(file: File)
+    suspend fun writeFileContent(
+        file: File,
+        uuid: String,
+        frameVersion: Int = 1,
+        resumeOffset: Long = 0L,
+        resumeKey: String? = null,
+    )
 
     fun writeBytesContent(
+        uuid: String,
         byteArray: ByteArray,
         contentType: String,
         fileName: String?,
         contentLength: Long,
         isContentChunked: Boolean,
-        chunkCount: Int?
+        chunkCount: Int?,
     )
 }

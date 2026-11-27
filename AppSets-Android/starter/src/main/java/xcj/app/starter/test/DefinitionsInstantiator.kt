@@ -15,6 +15,7 @@ class DefinitionsInstantiator {
             .definitionClassMap
             .values
             .flatten()
+            .distinct()
             .forEach {
                 runCatching {
                     if (it.getDeclaredAnnotation(KotlinObject::class.java) != null) {

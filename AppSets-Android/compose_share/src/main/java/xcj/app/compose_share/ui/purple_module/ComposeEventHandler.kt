@@ -52,7 +52,9 @@ class ComposeEventHandler {
                     composeDynamicUseCase.onAddClick(context)
                 },
                 onDeleteClick = {
-                    composeDynamicUseCase.onDeleteClick(it)
+                    coroutineScope.launch {
+                        composeDynamicUseCase.onDeleteClick(it)
+                    }
                 },
                 composeMethods = composeDynamicUseCase.composeMethodsState,
             )

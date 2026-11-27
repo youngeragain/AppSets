@@ -13,7 +13,7 @@ import xcj.app.appsets.server.repository.AppSetsRepository
 import xcj.app.appsets.usecase.MediaLocalExoUseCase
 import xcj.app.starter.android.ui.base.platform.DesignViewModel
 import xcj.app.starter.android.util.PurpleLogger
-import xcj.app.starter.server.request
+import xcj.app.appsets.server.request
 import java.util.UUID
 
 data class VideoMediaContent(
@@ -146,6 +146,10 @@ class MediaFallViewModel : DesignViewModel() {
 
     fun pause(context: Context) {
         mediaLocalExoUseCase.pause()
+    }
+
+    fun setPictureInPictureMode(inPip: Boolean) {
+        mediaLocalExoUseCase.setPictureInPictureMode(inPip)
     }
 
     fun onActivityCreated(activity: ComponentActivity) {

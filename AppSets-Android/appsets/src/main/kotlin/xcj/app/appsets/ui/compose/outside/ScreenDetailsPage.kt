@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalHazeMaterialsApi::class, ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class)
 
 package xcj.app.appsets.ui.compose.outside
 
@@ -12,6 +12,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -35,16 +38,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -64,7 +64,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import xcj.app.appsets.account.LocalAccountManager
@@ -78,6 +77,7 @@ import xcj.app.appsets.ui.compose.custom_component.HideNavBar
 import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
 import xcj.app.appsets.ui.model.ScreenInfoForCard
 import xcj.app.compose_share.components.BackActionTopBar
+import xcj.app.compose_share.components.CenteredDialogContainer
 import xcj.app.compose_share.components.DesignTextField
 import xcj.app.compose_share.components.LocalVisibilityComposeStateProvider
 import xcj.app.compose_share.components.StatusBarWithTopActionBarSpacer
@@ -132,6 +132,8 @@ fun ScreenDetailsPage(
         var isShowInputContentSheet by remember {
             mutableStateOf(false)
         }
+        val navigationBarBottomPadding =
+            WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
 
         LaunchedEffect(isShowLikeBigIconAnimation) {
             if (isShowLikeBigIconAnimation) {
@@ -157,6 +159,19 @@ fun ScreenDetailsPage(
                     onScreenMediaClick = onScreenMediaClick,
                     onPageShowPrevious = onPageShowPrevious,
                     onPageShowNext = onPageShowNext
+                )
+                Spacer(modifier = Modifier.height(84.dp + navigationBarBottomPadding))
+            }
+
+            if (!isShowScreenReviews) {
+                ScreenDetailsAddReviewEntry(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 16.dp),
+                    onClick = {
+                        isShowInputContentSheet = true
+                    }
                 )
             }
 
@@ -345,6 +360,40 @@ fun ScreenDetailsTopEndActions(
 }
 
 @Composable
+private fun ScreenDetailsAddReviewEntry(
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(colorScheme.surface.copy(alpha = 0.92f), CircleShape)
+            .border(
+                width = 1.dp,
+                color = colorScheme.outline.copy(alpha = 0.28f),
+                shape = CircleShape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            painter = painterResource(id = xcj.app.compose_share.R.drawable.ic_round_reply_24),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = colorScheme.onSurface
+        )
+        Text(
+            text = stringResource(xcj.app.appsets.R.string.add_reply),
+            fontSize = 13.sp,
+            color = colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
 fun AddReviewSpace(
     isShowInputContentSheet: Boolean,
     onDismissRequest: () -> Unit,
@@ -354,53 +403,47 @@ fun AddReviewSpace(
         mutableStateOf("")
     }
 
-    if (isShowInputContentSheet) {
-        ModalBottomSheet(
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            onDismissRequest = onDismissRequest,
-            dragHandle = {
-                BottomSheetDefaults.DragHandle(
-                    color = MaterialTheme.colorScheme.outline
-                )
-            }
+    CenteredDialogContainer(
+        visible = isShowInputContentSheet,
+        onDismissRequest = onDismissRequest,
+        maxWidth = 560.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(20.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(horizontal = 12.dp)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row {
-                    Spacer(modifier = Modifier.weight(1f))
-                    FilledTonalButton(onClick = {
-                        onDismissRequest()
-                        onReviewConfirm(inputContentText)
-                    }) {
-                        Text(text = stringResource(xcj.app.starter.R.string.ok))
-                    }
+            Row {
+                Spacer(modifier = Modifier.weight(1f))
+                FilledTonalButton(onClick = {
+                    onDismissRequest()
+                    onReviewConfirm(inputContentText)
+                }) {
+                    Text(text = stringResource(xcj.app.starter.R.string.ok))
                 }
-                DesignTextField(
-                    value = inputContentText,
-                    onValueChange = {
-                        inputContentText = it
-                    },
-                    placeholder = {
-                        Text(
-                            text = stringResource(xcj.app.appsets.R.string.text_something),
-                            fontSize = 12.sp
-                        )
-                    },
-                    modifier = Modifier
-                        .height(350.dp)
-                        .fillMaxWidth(),
-                    colors = TextFieldDefaults.colors(
-                        unfocusedIndicatorColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent
-                    )
-                )
-                Spacer(modifier = Modifier.height(12.dp))
             }
+            DesignTextField(
+                value = inputContentText,
+                onValueChange = {
+                    inputContentText = it
+                },
+                placeholder = {
+                    Text(
+                        text = stringResource(xcj.app.appsets.R.string.text_something),
+                        fontSize = 12.sp
+                    )
+                },
+                modifier = Modifier
+                    .height(350.dp)
+                    .fillMaxWidth(),
+                colors = TextFieldDefaults.colors(
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedIndicatorColor = Color.Transparent
+                )
+            )
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

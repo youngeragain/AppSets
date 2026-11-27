@@ -47,7 +47,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import xcj.app.appsets.im.Bio
 import xcj.app.appsets.server.model.Application
 import xcj.app.appsets.ui.compose.LocalNavControllers
@@ -82,8 +81,7 @@ fun AppsCenterPage(
 }
 
 @OptIn(
-    ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class,
-    ExperimentalHazeMaterialsApi::class
+    ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class
 )
 @Composable
 fun SimpleApplicationList(
@@ -117,7 +115,6 @@ fun SimpleApplicationList(
         if (navigationUseCase.currentRouteState.value == PageRouteNames.SearchPage) {
             return@LaunchedEffect
         }
-        PurpleLogger.current.d(TAG, "overscrollOffset:$overscrollOffset")
         isShowDestination = overscrollOffset > 0f
         if (overscrollOffset > 10f && overscrollOffset < 300f) {
             destinationIconSize = (1f + overscrollOffset / 300f)

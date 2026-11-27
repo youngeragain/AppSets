@@ -22,6 +22,31 @@ class DesignResponse<D>: ResponseCodable where D : Codable {
     }
 }
 
+/// Business error codes returned by the AppSets server.
+enum ApiErrorCode {
+    static let tokenMissing = -2
+    static let tokenNotFound = -3
+    static let tokenExpired = -4
+    static let tokenInvalid = -5
+    static let tokenTradeInMismatch = -7
+
+    /// The stored user session is no longer valid and a new login is required.
+    ///
+    /// `-5` is shared by an invalid user token and an invalid *app* token
+    /// ("AppToken is invalid!"). The latter happens when a startup API races
+    /// the app-token fetch and must not clear the user's login session.
+    static func isAuthError(_ code: Int, info: String? = nil) -> Bool {
+        switch code {
+        case tokenMissing, tokenNotFound, tokenExpired, tokenTradeInMismatch:
+            return true
+        case tokenInvalid:
+            return !(info?.localizedCaseInsensitiveContains("apptoken") ?? false)
+        default:
+            return false
+        }
+    }
+}
+
 struct DesignResponseStatic {
     public static func notFound<D:Codable>()->DesignResponse<D>{
         return DesignResponse<D>(code: 404, data: nil)

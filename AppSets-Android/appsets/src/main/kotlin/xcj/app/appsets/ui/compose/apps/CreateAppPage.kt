@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -74,6 +73,8 @@ import xcj.app.appsets.ui.compose.content_selection.ContentSelectionResult
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.HideNavBar
 import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
+import xcj.app.appsets.ui.compose.custom_component.WaitingOverlay
+import xcj.app.appsets.ui.compose.custom_component.waitingBlur
 import xcj.app.appsets.ui.compose.theme.ExtraLarge2
 import xcj.app.appsets.ui.model.ApplicationForCreate
 import xcj.app.appsets.ui.model.PlatformForCreate
@@ -141,35 +142,40 @@ fun CreateAppPage(
             onBackClick()
         }
     }
-    VerticalOverscrollBox(
-        modifier = Modifier.fillMaxSize()
-    ) {
+    val isCreating = createApplicationPageUIState is CreateApplicationPageUIState.Creating
+    Box(modifier = Modifier.fillMaxSize()) {
+        VerticalOverscrollBox(
+            modifier = Modifier
+                .fillMaxSize()
+                .waitingBlur(isCreating)
+        ) {
 
-        CreateApplicationContent(
-            applicationForCreate = applicationForCreate,
-            createStep = createStep,
-            platform = platform,
-            versionInfo = versionInfo,
-            onChoosePictureClick = onChoosePictureClick
-        )
+            CreateApplicationContent(
+                applicationForCreate = applicationForCreate,
+                createStep = createStep,
+                platform = platform,
+                versionInfo = versionInfo,
+                onChoosePictureClick = onChoosePictureClick
+            )
+
+            val titleText =
+                if (createStep != ApplicationForCreate.CREATE_STEP_APPLICATION) {
+                    stringResource(xcj.app.appsets.R.string.template_add_xxx, createStep)
+                } else {
+                    stringResource(xcj.app.appsets.R.string.create_application)
+                }
+
+            BackActionTopBar(
+                onBackClick = onBackClick,
+                backButtonText = titleText,
+                endButtonText = stringResource(id = xcj.app.appsets.R.string.ok),
+                onEndButtonClick = {
+                    onConfirmClick(applicationForCreate)
+                }
+            )
+        }
 
         CreateApplicationIndicator(createApplicationPageUIState = createApplicationPageUIState)
-
-        val titleText =
-            if (createStep != ApplicationForCreate.CREATE_STEP_APPLICATION) {
-                stringResource(xcj.app.appsets.R.string.template_add_xxx, createStep)
-            } else {
-                stringResource(xcj.app.appsets.R.string.create_application)
-            }
-
-        BackActionTopBar(
-            onBackClick = onBackClick,
-            backButtonText = titleText,
-            endButtonText = stringResource(id = xcj.app.appsets.R.string.ok),
-            onEndButtonClick = {
-                onConfirmClick(applicationForCreate)
-            }
-        )
     }
 }
 
@@ -516,47 +522,10 @@ fun CreateApplicationContent(
 fun CreateApplicationIndicator(
     createApplicationPageUIState: CreateApplicationPageUIState
 ) {
-    AnimatedVisibility(
+    WaitingOverlay(
         visible = createApplicationPageUIState is CreateApplicationPageUIState.Creating,
-        enter = fadeIn(tween()) + scaleIn(
-            tween(),
-            2f
-        ),
-        exit = fadeOut(tween()) + scaleOut(
-            tween(),
-            0.2f
-        ),
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .background(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = MaterialTheme.colorScheme.surface
-                    )
-                    .border(
-                        1.dp,
-                        MaterialTheme.colorScheme.outline,
-                        MaterialTheme.shapes.extraLarge
-                    )
-                    .padding(vertical = 12.dp, horizontal = 20.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Image(
-                        modifier = Modifier.size(68.dp),
-                        painter = painterResource(xcj.app.compose_share.R.drawable.ic_launcher_foreground),
-                        contentDescription = null
-                    )
-                    Text(stringResource(xcj.app.appsets.R.string.processing), fontSize = 12.sp)
-                }
-            }
-        }
-    }
+        text = stringResource(xcj.app.appsets.R.string.processing)
+    )
 }
 
 @Composable

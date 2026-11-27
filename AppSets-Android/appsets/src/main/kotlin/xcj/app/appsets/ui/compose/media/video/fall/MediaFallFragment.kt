@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalHazeMaterialsApi::class)
-
 package xcj.app.appsets.ui.compose.media.video.fall
 
 import android.content.Context
@@ -13,7 +11,6 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.media3.common.util.UnstableApi
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
 import xcj.app.starter.android.ui.base.platform.DesignFragment
 
 
@@ -29,10 +26,13 @@ class MediaFallFragment : DesignFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Registered once per fragment instance. Doing this in onAttach added a new
+        // observer every time the fragment was re-attached and they all kept the
+        // fragment view model alive until the fragment was destroyed.
+        observeLifecycle()
     }
 
-    override fun onAttach(context: Context) {
-        super.onAttach(context)
+    private fun observeLifecycle() {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onCreate(owner: LifecycleOwner) {
                 viewModel.lifecycleState.value = owner.lifecycle.currentState
@@ -59,6 +59,10 @@ class MediaFallFragment : DesignFragment() {
                 owner.lifecycle.removeObserver(this)
             }
         })
+    }
+
+    override fun onAttach(context: Context) {
+        super.onAttach(context)
         viewModel.onAttach(this)
     }
 

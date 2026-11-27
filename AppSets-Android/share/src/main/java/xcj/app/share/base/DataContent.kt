@@ -27,8 +27,11 @@ sealed interface DataContent {
         var out: Closeable? = null,
         override var clientInfo: ClientInfo = ClientInfo.NONE_RESOLVED,
         override val id: String = UUID.randomUUID().toString(),
+        /** Original name while the file is still being written to a .part file. */
+        val displayName: String? = null,
     ) : DataContent {
-        override val name: String = file.name
+        override val name: String
+            get() = displayName ?: file.name
     }
 
     data class StringContent(

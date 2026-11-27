@@ -1,5 +1,6 @@
 package xcj.app.appsets.ui.compose.media.video.single
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +24,7 @@ class MediaPlaybackActivity : DesignComponentActivity() {
 
     private val viewModel: MediaPlaybackViewModel by viewModels<MediaPlaybackViewModel>()
 
+    @Suppress("UNCHECKED_CAST")
     override fun <V : ViewModel> requireViewModel(): V? {
         return viewModel as? V
     }
@@ -60,8 +62,16 @@ class MediaPlaybackActivity : DesignComponentActivity() {
             lifecycle.withCreated {
                 viewModel.onActivityCreated(this@MediaPlaybackActivity)
                 viewModel.handleIntent(intent)
+                viewModel.play()
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        viewModel.handleIntent(intent)
+        viewModel.play()
     }
 
     override fun onDestroy() {

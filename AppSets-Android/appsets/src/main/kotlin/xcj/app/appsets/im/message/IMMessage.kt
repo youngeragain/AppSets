@@ -19,6 +19,9 @@ abstract class IMMessage<Metadata : MessageMetadata<*>> {
         const val TYPE_O2O = "one2one"
         const val TYPE_O2M = "one2many"
 
+        /** Messages exchanged with an Agent (Generative AI session). */
+        const val TYPE_AGENT = "agent"
+
         const val HEADER_MESSAGE_MESSAGE_DELIVERY_TYPE = "a1"
         const val HEADER_MESSAGE_ID = "a2"
         const val HEADER_MESSAGE_UID = "a3"

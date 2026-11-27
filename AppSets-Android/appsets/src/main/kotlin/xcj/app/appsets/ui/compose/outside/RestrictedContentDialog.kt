@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package xcj.app.appsets.ui.compose.outside
 
 import androidx.compose.animation.AnimatedContent
@@ -9,10 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.BasicAlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -26,87 +21,81 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import xcj.app.compose_share.components.LiquidGlassDialog
 
 @Composable
 fun RestrictedContentDialog(
     restrictedContentHandleState: RestrictedContentHandleState
 ) {
     val isShow by restrictedContentHandleState.isShow
-    if (isShow) {
-        BasicAlertDialog(
-            onDismissRequest = {
-                restrictedContentHandleState.hide()
-            }
-        ) {
-            var requestToView by remember {
-                mutableStateOf(false)
-            }
-            Card(
-                modifier = Modifier,
-                shape = MaterialTheme.shapes.extraLarge
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp)
-                ) {
-                    var clickCount by remember {
-                        mutableIntStateOf(0)
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.clickable {
-                            if (requestToView) {
-                                clickCount += 1
-                                if (clickCount >= 10) {
-                                    restrictedContentHandleState.hide(invokeCallback = true)
-                                }
-                            }
-                        }
-                    ) {
-                        Text(
-                            text = stringResource(xcj.app.appsets.R.string.prompt),
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
+    LiquidGlassDialog(
+        visible = isShow,
+        onDismissRequest = {
+            restrictedContentHandleState.hide()
+        },
+        modifier = Modifier.widthIn(max = 340.dp),
+        shape = RoundedCornerShape(28.dp)
+    ) {
+        var requestToView by remember {
+            mutableStateOf(false)
+        }
+        var clickCount by remember {
+            mutableIntStateOf(0)
+        }
 
-                    Column(
-                        Modifier
-                            .padding(vertical = 12.dp)
-                    ) {
-                        val targetTextId = if (requestToView) {
-                            xcj.app.appsets.R.string.restricted_content_continue_viewing_user_to_view_notify
-                        } else {
-                            xcj.app.appsets.R.string.restricted_content_continue_viewing
-                        }
-                        AnimatedContent(
-                            targetState = targetTextId,
-                            label = "target_text_id_animate",
-                            contentAlignment = Alignment.TopCenter
-                        ) { textId ->
-                            Text(
-                                modifier = Modifier.widthIn(max = 200.dp),
-                                text = stringResource(id = textId)
-                            )
-                        }
-                    }
-                    TextButton(
-                        onClick = {
-                            if (!requestToView) {
-                                requestToView = true
-                            } else {
-                                restrictedContentHandleState.hide()
-                            }
-                        },
-                        contentPadding = PaddingValues(0.dp)
-                    ) {
-                        val textId = if (requestToView) {
-                            xcj.app.appsets.R.string.ok
-                        } else {
-                            xcj.app.appsets.R.string.request_to_view
-                        }
-                        Text(text = stringResource(textId))
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.clickable {
+                if (requestToView) {
+                    clickCount += 1
+                    if (clickCount >= 10) {
+                        restrictedContentHandleState.hide(invokeCallback = true)
                     }
                 }
             }
+        ) {
+            Text(
+                text = stringResource(xcj.app.appsets.R.string.prompt),
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        Column(
+            Modifier
+                .padding(vertical = 12.dp)
+        ) {
+            val targetTextId = if (requestToView) {
+                xcj.app.appsets.R.string.restricted_content_continue_viewing_user_to_view_notify
+            } else {
+                xcj.app.appsets.R.string.restricted_content_continue_viewing
+            }
+            AnimatedContent(
+                targetState = targetTextId,
+                label = "target_text_id_animate",
+                contentAlignment = Alignment.TopCenter
+            ) { textId ->
+                Text(
+                    modifier = Modifier.widthIn(max = 200.dp),
+                    text = stringResource(id = textId)
+                )
+            }
+        }
+        TextButton(
+            onClick = {
+                if (!requestToView) {
+                    requestToView = true
+                } else {
+                    restrictedContentHandleState.hide()
+                }
+            },
+            contentPadding = PaddingValues(0.dp)
+        ) {
+            val textId = if (requestToView) {
+                xcj.app.appsets.R.string.ok
+            } else {
+                xcj.app.appsets.R.string.request_to_view
+            }
+            Text(text = stringResource(textId))
         }
     }
 }

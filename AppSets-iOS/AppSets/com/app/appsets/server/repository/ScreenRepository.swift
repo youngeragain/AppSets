@@ -23,4 +23,9 @@ class ScreenRepository {
         let screens = response.data
         return screens
     }
+
+    func changeScreenPublicState(screenId: String, isPublic: Bool) async -> Bool {
+        let response = await userApi.changeScreenPublicState(screenId: screenId, isPublic: isPublic)
+        return response.data ?? false
+    }
 }

@@ -95,16 +95,14 @@ class FloatWindowHome(
             if (offset == null || !floatWindowHomeViewState.isShowing) {
                 return@observe
             }
-            PurpleLogger.current.d(TAG, "observeFloatWindowState:offset:$offset")
             val layoutParams = windowView.layoutParams as WindowManager.LayoutParams
             var update = false
             val tempTargetOffsetX = layoutParams.x + offset.x
-            if (tempTargetOffsetX <= 0 || tempTargetOffsetX <= windowManager.maximumWindowMetrics.bounds.width()) {
-                PurpleLogger.current.d(TAG, "Horizontal edge reached!")
-            } else {
+            if (tempTargetOffsetX > 0 &&
+                tempTargetOffsetX > windowManager.maximumWindowMetrics.bounds.width()
+            ) {
                 layoutParams.x = offset.x
                 update = true
-
             }
             if (layoutParams.y >= 0 && layoutParams.y <= windowManager.maximumWindowMetrics.bounds.height()) {
                 layoutParams.y = offset.y
@@ -179,11 +177,7 @@ class FloatWindowHome(
 
         if (mWindowView == null) {
             mWindowView = ComposeView(context).apply {
-                val windowType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                } else {
-                    WindowManager.LayoutParams.TYPE_PHONE
-                }
+                val windowType = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                 val dp350InPixel = (350 * (context.resources.displayMetrics.densityDpi / 160))
                 layoutParams = WindowManager.LayoutParams(
                     dp350InPixel,
@@ -192,7 +186,6 @@ class FloatWindowHome(
                     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                            WindowManager.LayoutParams.FLAG_LAYOUT_INSET_DECOR or
                             WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
                     PixelFormat.TRANSPARENT
                 ).apply {
@@ -200,7 +193,6 @@ class FloatWindowHome(
                     x = ((windowManager.maximumWindowMetrics.bounds.width() - dp350InPixel) / 2)
                     y = ((windowManager.maximumWindowMetrics.bounds.height() - dp350InPixel) / 2)
                 }
-                PurpleLogger.current.d(TAG, "layoutParams:$layoutParams")
                 addOnAttachStateChangeListener(object : OnAttachStateChangeListener {
                     override fun onViewAttachedToWindow(view: View) {
                         val windowViewState = mWindowViewState

@@ -23,6 +23,7 @@ interface ObjectContainer {
 class DefaultObjectContainerImpl : ObjectContainer {
     private val container: MutableMap<String, Any> = mutableMapOf()
 
+    @Suppress("UNCHECKED_CAST")
     override fun <T : Any> removeObject(key: String): T? {
         if (container.contains(key)) {
             return container.remove(key) as? T
@@ -34,6 +35,7 @@ class DefaultObjectContainerImpl : ObjectContainer {
         container.put(key, obj)
     }
 
+    @Suppress("UNCHECKED_CAST")
     override fun <T : Any> getObjectOrNull(key: String): T? {
         return container[key] as? T
     }

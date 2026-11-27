@@ -48,10 +48,10 @@ class ExternalServiceImpl(
                     httpEntity,
                     TCObjectStorageWrapperRes::class.java
                 )
-            PurpleLogger.current.d("blue", "responseEntity body:${responseEntity.body}")
             if (responseEntity.statusCode == HttpStatus.OK) {
                 return DesignResponse(data = responseEntity.body?.Response)
             }
+            PurpleLogger.current.d("ExternalServiceImpl", "getObjectStorageConfig failed, status:${responseEntity.statusCode}")
         } catch (e: Exception) {
             e.printStackTrace()
         }

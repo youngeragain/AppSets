@@ -63,7 +63,7 @@ struct SharePage: View {
     
     var body: some View {
         VStack {
-            Spacer().frame(height: 52)
+            Spacer().frame(height: DesignTopSafeAreaInset)
             AppSetsShareContainer(
                 deviceSpaceContent: DevicesSpace,
                 receivedSpaceContent: ReceivedSpace,
@@ -215,8 +215,7 @@ struct SharePage: View {
             VStack {
                 HStack {
                     if !shareViewModel.boxFocusInfo.receiveBoxFocus {
-                        SwiftUI.Image(.Drawable.callReceivedCallReceivedSymbol)
-                            .fontWeight(.light)
+                        designSymbolImage("drawable/call_received_call_received_symbol")
                             .padding(12)
                             .tint(Theme.colorSchema.onSurface)
                         let text = if shareViewModel.receivedContentList.count() > 0 {
@@ -233,12 +232,12 @@ struct SharePage: View {
                 }
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             HStack {
-                SwiftUI.Image(.Drawable.arrowBackArrowBackSymbol)
+                designSymbolImage("drawable/arrow_back-arrow_back_symbol")
                     .resizable()
                     .scaledToFit()
                     .frame(width: Theme.size.iconSizeNormal, height: Theme.size.iconSizeNormal)
-                    .fontWeight(.light)
                     .padding(12)
+                    .contentShape(Rectangle())
                     .onTapGesture {
                         onBackClickListener()
                     }
@@ -256,11 +255,10 @@ struct SharePage: View {
                             ForEach(shareViewModel.shareDeviceList.elements) { shareDevice in
                                 VStack(spacing: 4) {
                                     VStack {
-                                        SwiftUI.Image(.Drawable.smartphoneSmartphoneSymbol)
+                                        designSymbolImage("drawable/smartphone_smartphone_symbol")
                                             .resizable()
                                             .scaledToFit()
                                             .frame(width: Theme.size.iconSizeNormal, height: Theme.size.iconSizeNormal)
-                                            .fontWeight(.light)
                                             .tint(Theme.colorSchema.onSecondaryContainer)
                                     }
                                     .padding(12)
@@ -293,8 +291,7 @@ struct SharePage: View {
             if !shareViewModel.boxFocusInfo.devicesBoxFocus {
                 VStack {
                     HStack {
-                        SwiftUI.Image(.Drawable.refreshRefreshSymbol)
-                            .fontWeight(.light)
+                        designSymbolImage("drawable/refresh-refresh_symbol")
                             .padding(12)
                             .tint(Theme.colorSchema.onSurface)
                         let text = if shareViewModel.shareDeviceList.count() > 0 {
@@ -309,18 +306,15 @@ struct SharePage: View {
             }
             
             HStack(alignment: .center, spacing: 12) {
-                SwiftUI.Image(.Drawable.qrCodeScannerQrCodeScannerSymbol)
-                    .fontWeight(.light)
+                designSymbolImage("drawable/qr_code_scanner_qr_code_scanner_symbol")
                     .padding(12)
                     .tint(Theme.colorSchema.onSurface)
 
-                SwiftUI.Image(.Drawable.qrCodeQrCodeSymbol)
-                    .fontWeight(.light)
+                designSymbolImage("drawable/qr_code_qr_code_symbol")
                     .padding(12)
                     .tint(Theme.colorSchema.onSurface)
 
-                SwiftUI.Image(.Drawable.settingsSettingsSymbol)
-                    .fontWeight(.light)
+                designSymbolImage("drawable/settings-settings_symbol")
                     .padding(12)
                     .tint(Theme.colorSchema.onSurface)
 
@@ -350,8 +344,7 @@ struct SharePage: View {
             VStack {
                 HStack {
                     if !shareViewModel.boxFocusInfo.sendBoxFocus {
-                        SwiftUI.Image(.Drawable.callMadeCallMadeSymbol)
-                            .fontWeight(.light)
+                        designSymbolImage("drawable/call_made_call_made_symbol")
                             .padding(12)
                             .tint(Theme.colorSchema.onSurface)
                         
@@ -371,8 +364,7 @@ struct SharePage: View {
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             
             HStack(alignment: .center, spacing: 12) {
-                SwiftUI.Image(.Drawable.draftDraftSymbol)
-                    .fontWeight(.light)
+                designSymbolImage("drawable/draft_draft_symbol")
                     .padding(12)
                     .tint(Theme.colorSchema.onSurface).onTapGesture {
                         isShowContentSelection = true
@@ -386,8 +378,7 @@ struct SharePage: View {
                         }
                     }
 
-                SwiftUI.Image(.Drawable.notesNotesSymbol)
-                    .fontWeight(.light)
+                designSymbolImage("drawable/notes_notes_symbol")
                     .padding(12)
                     .tint(Theme.colorSchema.onSurface).onTapGesture {
                         isShowInput = true
@@ -404,13 +395,11 @@ struct SharePage: View {
                     }
 
                 if shareViewModel.pendingSendContentList.count() > 0 {
-                    SwiftUI.Image(.Drawable.iosShareIosShareSymbol)
-                        .fontWeight(.light)
+                    designSymbolImage("drawable/ios_share_ios_share_symbol")
                         .padding(12)
                         .tint(Theme.colorSchema.onSurface)
 
-                    SwiftUI.Image(.Drawable.deleteForeverDeleteForeverSymbol)
-                        .fontWeight(.light)
+                    designSymbolImage("drawable/delete_forever_delete_forever_symbol")
                         .padding(12)
                         .tint(Theme.colorSchema.onSurface).onTapGesture {
                             shareViewModel.removeAllPendingSendContent()

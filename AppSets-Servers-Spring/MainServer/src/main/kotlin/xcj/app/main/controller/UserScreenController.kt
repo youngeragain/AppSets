@@ -8,8 +8,8 @@ import xcj.app.main.model.req.AddScreenReviewParams
 import xcj.app.main.model.req.AddUserScreenParams
 import xcj.app.main.model.req.AdminReviewScreenParams
 import xcj.app.main.model.req.DeleteUserScreenParams
+import xcj.app.main.model.res.ScreenReviewRes
 import xcj.app.main.model.res.UserScreenRes
-import xcj.app.main.model.table.mysql.ScreenReview
 import xcj.app.main.service.UserScreenService
 
 @RequestMapping("/user")
@@ -100,7 +100,7 @@ class UserScreenController(
         @PathVariable(name = "screenId") screenId: String,
         @RequestParam(name = "page", required = false) page: Int? = 1,
         @RequestParam(name = "size", required = false) pageSize: Int? = 20,
-    ): DesignResponse<List<ScreenReview>> {
+    ): DesignResponse<List<ScreenReviewRes>> {
         return userScreenService.getScreenReviewsByScreenId(screenId, page, pageSize)
     }
 
@@ -133,10 +133,10 @@ class UserScreenController(
     @ApiDesignPermission.LoginRequired
     @PostMapping("screen/likeitbyuser/{screenId}")
     fun screenLikeItByUser(
-        @RequestParam(name = "count") count: Int,
+        @RequestHeader(name = ApiDesignKeys.TOKEN_MD5) token: String,
         @PathVariable(name = "screenId") screenId: String,
     ): DesignResponse<Boolean> {
-        return userScreenService.screenLikeItByUser(screenId, count)
+        return userScreenService.screenLikeItByUser(token, screenId)
     }
 
     @ApiDesignPermission.LoginRequired

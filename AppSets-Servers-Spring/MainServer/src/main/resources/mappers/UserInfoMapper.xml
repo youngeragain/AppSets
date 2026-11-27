@@ -16,7 +16,7 @@
                 sex=#{sex},
             </if>
             <if test="email!=null">
-                email=#{emial},
+                email=#{email},
             </if>
             <if test="phone!=null">
                 phone=#{phone},

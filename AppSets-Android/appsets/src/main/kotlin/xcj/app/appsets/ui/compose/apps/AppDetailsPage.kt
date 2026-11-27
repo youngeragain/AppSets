@@ -1,13 +1,21 @@
-@file:OptIn(ExperimentalHazeMaterialsApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class)
 
 package xcj.app.appsets.ui.compose.apps
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +24,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,38 +36,47 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import xcj.app.appsets.server.model.AppPlatform
 import xcj.app.appsets.server.model.Application
 import xcj.app.appsets.server.model.DownloadInfo
@@ -67,13 +85,10 @@ import xcj.app.appsets.server.model.VersionInfo
 import xcj.app.appsets.ui.compose.custom_component.AnyImage
 import xcj.app.appsets.ui.compose.custom_component.DesignBackButton
 import xcj.app.appsets.ui.compose.custom_component.HideNavBar
+import xcj.app.appsets.ui.compose.custom_component.HorizontalOverscrollBox2
 import xcj.app.appsets.ui.compose.custom_component.VerticalOverscrollBox
-import xcj.app.appsets.ui.compose.theme.ExtraLarge2
 import xcj.app.compose_share.components.BackActionTopBar
-import xcj.app.compose_share.components.DesignHDivider
-import xcj.app.compose_share.components.StatusBarWithTopActionBarSpacer
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppDetailsPage(
     application: Application?,
@@ -84,536 +99,431 @@ fun AppDetailsPage(
     onAddVersionInfoClick: (AppPlatform) -> Unit,
     onAddScreenshotInfoClick: (AppPlatform, VersionInfo) -> Unit,
     onAddDownloadInfoClick: (AppPlatform, VersionInfo) -> Unit,
+    onDownloadInfoGetClick: (Application, DownloadInfo) -> Unit,
     onAppScreenshotClick: (ScreenshotInfo, List<ScreenshotInfo>) -> Unit,
     onJoinToChatClick: (Application) -> Unit,
 ) {
-
     HideNavBar()
     if (application == null) {
         Box(modifier = Modifier.fillMaxSize()) {
             Text(
                 text = stringResource(xcj.app.appsets.R.string.no_corresponding_application_found),
-                modifier = Modifier.align(
-                    Alignment.Center
-                )
+                modifier = Modifier.align(Alignment.Center)
             )
             DesignBackButton(
                 modifier = Modifier.align(Alignment.BottomCenter),
                 onClick = onBackClick
             )
         }
-    } else {
-        VerticalOverscrollBox {
+        return
+    }
+
+    val platforms = application.platforms.orEmpty()
+    var selectedPlatformPosition by remember(application.appId) {
+        mutableIntStateOf(0)
+    }
+    val selectedPlatform = platforms.getOrNull(selectedPlatformPosition)
+    val selectedPlatformHasDownloads = selectedPlatform?.versionInfos.orEmpty().any { version ->
+        !version.downloadInfos.isNullOrEmpty()
+    }
+
+    VerticalOverscrollBox {
+        Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .widthIn(max = 720.dp)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                StatusBarWithTopActionBarSpacer()
-                ApplicationContentComponent(
+                AppHeader(
                     application = application,
+                    downloadPlatform = selectedPlatform?.takeIf { selectedPlatformHasDownloads },
                     onGetApplicationClick = onGetApplicationClick,
-                    onShowApplicationCreatorClick = {
-                        onShowApplicationCreatorClick(application)
-                    },
-                    onJoinToChatClick = {
-                        onJoinToChatClick(application)
-                    },
-                    onAddPlatformClick = { platformPosition ->
-                        onAddPlatformInfoClick(
-                            application.platforms?.getOrNull(
-                                platformPosition
-                            )
-                        )
-                    },
-                    onAddVersionInfoClick = onAddVersionInfoClick,
-                    onAddScreenshotInfoClick = onAddScreenshotInfoClick,
-                    onAddDownloadInfoClick = onAddDownloadInfoClick,
-                    onAppScreenshotClick = onAppScreenshotClick
+                    onShowApplicationCreatorClick = onShowApplicationCreatorClick,
+                    onJoinToChatClick = onJoinToChatClick
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp)
+                ) {
+                    Spacer(modifier = Modifier.height(28.dp))
+                    AppInformationCard(application = application)
+                    Spacer(modifier = Modifier.height(28.dp))
+                    PlatformAndVersionSection(
+                        application = application,
+                        platformPosition = selectedPlatformPosition,
+                        onPlatformPositionChange = { selectedPlatformPosition = it },
+                        onAddPlatformInfoClick = onAddPlatformInfoClick,
+                        onAddVersionInfoClick = onAddVersionInfoClick,
+                        onAddScreenshotInfoClick = onAddScreenshotInfoClick,
+                        onAddDownloadInfoClick = onAddDownloadInfoClick,
+                        onDownloadInfoGetClick = onDownloadInfoGetClick,
+                        onAppScreenshotClick = onAppScreenshotClick
+                    )
+                }
+                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(
+                    modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)
                 )
             }
 
-            BackActionTopBar(
-                onBackClick = onBackClick
-            )
+            BackActionTopBar(onBackClick = onBackClick)
         }
     }
 }
 
 @Composable
-fun ApplicationContentComponent(
-    modifier: Modifier = Modifier,
+private fun AppHeader(
     application: Application,
+    downloadPlatform: AppPlatform?,
     onGetApplicationClick: (Application, AppPlatform) -> Unit,
-    onShowApplicationCreatorClick: () -> Unit,
-    onJoinToChatClick: () -> Unit,
-    onAddPlatformClick: (Int) -> Unit,
-    onAddVersionInfoClick: (AppPlatform) -> Unit,
-    onAddScreenshotInfoClick: (AppPlatform, VersionInfo) -> Unit,
-    onAddDownloadInfoClick: (AppPlatform, VersionInfo) -> Unit,
-    onAppScreenshotClick: (ScreenshotInfo, List<ScreenshotInfo>) -> Unit,
+    onShowApplicationCreatorClick: (Application) -> Unit,
+    onJoinToChatClick: (Application) -> Unit,
 ) {
-    val context = LocalContext.current
-    var getApplicationButtonVisible by remember {
-        mutableStateOf(false)
-    }
-    var platformPosition by remember {
-        val initPosition = if (application.currentVisiblePlatformPosition != -1) {
-            application.currentVisiblePlatformPosition
-        } else {
-            0
-        }
-        mutableIntStateOf(initPosition)
-    }
-    val platform by remember {
-        derivedStateOf {
-            application.currentVisiblePlatformPosition = platformPosition
-            application.platforms?.getOrNull(platformPosition)
-        }
-    }
-    LaunchedEffect(
-        key1 = platform,
-        block = {
-            getApplicationButtonVisible = application.hasPlatformDownloadInfo(platform?.name)
-        }
-    )
-    Column(
-        modifier = modifier.padding(horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    val colorScheme = MaterialTheme.colorScheme
+    val displayName = application.bioName ?: application.name.orEmpty()
+    // bioUrl is the resolved/pre-signed URL. iconUrl is often only a storage
+    // key, so prefer bioUrl to avoid a permanently empty app icon.
+    val iconModel = application.bioUrl ?: application.iconUrl
+    val backgroundModel = application.bannerUrl?.takeIf { it.isNotBlank() }
+        ?: application.bioUrl
+        ?: application.iconUrl
+    val updated = formatUpdateTime(application.updateTime)
 
-        Column(
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 320.dp)
+            .clip(
+                RoundedCornerShape(
+                    topStart = 0.dp,
+                    topEnd = 0.dp,
+                    bottomEnd = 32.dp,
+                    bottomStart = 32.dp
+                )
+            )
+    ) {
+        Box(
             modifier = Modifier
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+                .matchParentSize()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            colorScheme.surfaceVariant,
+                            colorScheme.surface
+                        )
+                    )
+                )
+        )
+        if (backgroundModel != null) {
             AnyImage(
                 modifier = Modifier
-                    .size(250.dp)
-                    .clip(ExtraLarge2)
-                    .border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outline,
-                        shape = ExtraLarge2
-                    ),
-                model = application.bioUrl
+                    .matchParentSize()
+                    .blur(42.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded),
+                model = backgroundModel
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(text = application.bioName ?: "", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(16.dp))
-            AnimatedVisibility(visible = getApplicationButtonVisible) {
-                Row {
-                    FilledTonalButton(
-                        onClick = {
-                            platform?.let { onGetApplicationClick(application, it) }
-                        }
-                    ) {
-                        val getButtonText = if (application.price.isNullOrEmpty()) {
-                            ContextCompat.getString(context, xcj.app.appsets.R.string.get)
-                        } else {
-                            ContextCompat.getString(
-                                context,
-                                xcj.app.appsets.R.string.get_x
-                            ).format(
-                                application.price,
-                                application.priceUnit
-                            )
-                        }
-                        Text(text = getButtonText, fontSize = 12.sp)
-                    }
-                }
-            }
         }
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            SuggestionChip(
-                onClick = onShowApplicationCreatorClick,
-                shape = CircleShape,
-                label = {
-                    Text(text = stringResource(xcj.app.appsets.R.string.creator_information))
-                }
-            )
-            SuggestionChip(
-                onClick = onJoinToChatClick,
-                shape = CircleShape,
-                label = {
-                    Text(text = stringResource(id = xcj.app.appsets.R.string.chat))
-                }
-            )
-        }
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            colorScheme.surface.copy(alpha = 0.24f),
+                            colorScheme.surface.copy(alpha = 0.88f),
+                            colorScheme.surface
+                        )
+                    )
+                )
+        )
+
         Column(
             modifier = Modifier
+                .align(Alignment.BottomStart)
                 .fillMaxWidth()
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outline,
-                    shape = MaterialTheme.shapes.extraLarge
-                )
-                .padding(12.dp),
+                .padding(20.dp)
         ) {
-            Text(
-                text = stringResource(xcj.app.appsets.R.string.category),
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = application.category
-                    ?: stringResource(xcj.app.appsets.R.string.uncategorized)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(id = xcj.app.appsets.R.string.website),
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = application.website
-                    ?: stringResource(id = xcj.app.appsets.R.string.not_offered)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(id = xcj.app.appsets.R.string.developer_information),
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = application.developerInfo
-                    ?: stringResource(id = xcj.app.appsets.R.string.not_offered)
-            )
-        }
-
-        Box(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = stringResource(
-                    xcj.app.appsets.R.string.x_platform_information,
-                    application.platforms?.size ?: 0
-                ),
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.CenterStart)
-            )
             Row(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .background(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        MaterialTheme.shapes.extraLarge
-                    )
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .clickable(onClick = {
-                        onAddPlatformClick(platformPosition)
-                    })
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(xcj.app.appsets.R.string.add_platform_information),
-                    fontSize = 13.sp
-                )
-            }
-        }
-        if (!application.platforms.isNullOrEmpty()) {
-
-            Column(Modifier.fillMaxWidth()) {
-                if (application.platforms.size > 1) {
-                    PreviousNextComponent(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        startText = null,
-                        previousText = stringResource(xcj.app.appsets.R.string.previous_platform),
-                        nextText = stringResource(xcj.app.appsets.R.string.next_platform),
-                        currentPosition = platformPosition,
-                        maxPosition = application.platforms.size - 1,
-                        onPreviousClick = {
-                            if (platformPosition - 1 >= 0)
-                                platformPosition -= 1
-                        },
-                        onNextClick = {
-                            if (platformPosition + 1 < application.platforms.size)
-                                platformPosition += 1
-                        })
-                }
-
-                AnimatedContent(
-                    targetState = platform,
-                    label = "platform_animate",
-                    transitionSpec = {
-                        (fadeIn(animationSpec = tween(220))
-                            .togetherWith(fadeOut(animationSpec = tween(90))))
-                    }
-                ) { targetPlatform ->
-                    if (targetPlatform != null) {
-                        PlatformInfo(
-                            platform = targetPlatform,
-                            onAddVersionInfoClick = onAddVersionInfoClick,
-                            onAddScreenshotInfoClick = onAddScreenshotInfoClick,
-                            onAddDownloadInfoClick = onAddDownloadInfoClick,
-                            onAppScreenshotClick = onAppScreenshotClick
-                        )
-                    }
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(150.dp))
-    }
-}
-
-@Composable
-fun DownloadBottomSheetContent(
-    application: Application,
-    appPlatform: AppPlatform,
-    onDownloadInfoGetClick: (Application, DownloadInfo) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .heightIn(min = 440.dp)
-            .padding(horizontal = 12.dp)
-    ) {
-        Box(Modifier.fillMaxWidth()) {
-            Row(Modifier.align(Alignment.Center)) {
-                AnyImage(
+                AppIcon(
+                    model = iconModel,
+                    name = displayName,
                     modifier = Modifier
-                        .size(24.dp)
-                        .clip(MaterialTheme.shapes.extraLarge)
-                        .border(
-                            1.dp,
-                            MaterialTheme.colorScheme.outline,
-                            MaterialTheme.shapes.extraLarge
-                        ),
-                    model = application.bioUrl
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = application.bioName ?: "")
-            }
-        }
-        Spacer(modifier = Modifier.height(24.dp))
-        if (!application.price.isNullOrEmpty()) {
-            Column {
-                Text(text = stringResource(xcj.app.appsets.R.string.application_paid_download_tips))
-                Spacer(modifier = Modifier.height(24.dp))
-                Box(
-                    modifier = Modifier
-                        .height(120.dp)
-                        .fillMaxWidth()
+                        .size(88.dp)
+                        .clip(RoundedCornerShape(22.dp))
                         .border(
                             width = 1.dp,
-                            color = MaterialTheme.colorScheme.outline,
-                            MaterialTheme.shapes.extraLarge
+                            color = colorScheme.onSurface.copy(alpha = 0.10f),
+                            shape = RoundedCornerShape(22.dp)
                         )
-                ) {
+                )
+                Spacer(modifier = Modifier.width(16.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${application.price} ${application.priceUnit}",
-                        fontSize = 42.sp,
+                        text = displayName,
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.align(
-                            Alignment.Center
-                        )
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
-                }
-            }
-            Spacer(modifier = Modifier.height(24.dp))
-            FilledTonalButton(
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-                onClick = { },
-            ) {
-                Text(text = stringResource(xcj.app.appsets.R.string.buy))
-            }
-        } else {
-            val currentPlatformVersionDownloadInfos by rememberUpdatedState(
-                application.platformVersionDownloadInfos(appPlatform.name)
-            )
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                items(
-                    items = currentPlatformVersionDownloadInfos,
-                    key = { item -> item }
-                ) { downloadInfo ->
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Row {
-                                    Text(
-                                        text = "描述:",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = downloadInfo.description ?: "未填写",
-                                        fontSize = 12.sp
-                                    )
-                                }
-                                Row {
-                                    Text(
-                                        text = "大小:",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = downloadInfo.size ?: "未填写",
-                                        fontSize = 12.sp
-                                    )
-                                }
-                                Row {
-                                    Text(
-                                        text = "架构:",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        text = downloadInfo.architectures?.joinToString()
-                                            ?: "未填写",
-                                        fontSize = 12.sp
-                                    )
-                                }
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    onDownloadInfoGetClick(application, downloadInfo)
-                                },
-                            ) {
-                                val buttonText = if (application.price.isNullOrEmpty()) {
-                                    stringResource(xcj.app.appsets.R.string.download)
-                                } else {
-                                    stringResource(xcj.app.appsets.R.string.buy)
-                                }
-                                Text(text = buttonText)
-                            }
-                        }
-                        DesignHDivider()
+                    if (!application.category.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = application.category.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (!updated.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(xcj.app.appsets.R.string.updated, updated),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AnimatedVisibility(
+                    visible = downloadPlatform != null,
+                    enter = fadeIn(tween(durationMillis = 180)) + expandHorizontally(
+                        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+                        expandFrom = Alignment.Start
+                    ),
+                    exit = fadeOut(tween(durationMillis = 140)) + shrinkHorizontally(
+                        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+                        shrinkTowards = Alignment.Start
+                    )
+                ) {
+                    downloadPlatform?.let { platform ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Button(
+                                onClick = {
+                                    onGetApplicationClick(application, platform)
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colorScheme.onSurface,
+                                    contentColor = colorScheme.surface
+                                )
+                            ) {
+                                Text(
+                                    text = if (application.price.isNullOrEmpty()) {
+                                        stringResource(xcj.app.appsets.R.string.get)
+                                    } else {
+                                        stringResource(
+                                            xcj.app.appsets.R.string.get_x,
+                                            application.price.orEmpty(),
+                                            application.priceUnit.orEmpty()
+                                        )
+                                    }
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = { onShowApplicationCreatorClick(application) },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = colorScheme.onSurfaceVariant
+                    )
+                ) {
+                    Text(text = stringResource(xcj.app.appsets.R.string.creator_information))
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                TextButton(
+                    onClick = { onJoinToChatClick(application) },
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = colorScheme.onSurfaceVariant
+                    )
+                ) {
+                    Text(text = stringResource(xcj.app.appsets.R.string.chat))
+                }
+            }
         }
-        Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }
 
 @Composable
-fun PlatformInfo(
-    platform: AppPlatform,
+private fun AppIcon(
+    model: Any?,
+    name: String?,
+    modifier: Modifier = Modifier,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val fallbackLetter = name?.firstOrNull()?.uppercaseChar()?.toString() ?: "A"
+    Box(
+        modifier = modifier.background(colorScheme.surfaceVariant.copy(alpha = 0.55f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = fallbackLetter,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = colorScheme.onSurfaceVariant
+        )
+        if (model != null) {
+            AnyImage(
+                modifier = Modifier.matchParentSize(),
+                model = model,
+                contentScale = ContentScale.Crop
+            )
+        }
+    }
+}
+
+@Composable
+private fun AppInformationCard(application: Application) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SectionHeader(title = stringResource(xcj.app.appsets.R.string.app_information))
+        Spacer(modifier = Modifier.height(14.dp))
+        InfoRow(
+            label = stringResource(xcj.app.appsets.R.string.category),
+            value = application.category
+                ?: stringResource(xcj.app.appsets.R.string.uncategorized)
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 12.dp),
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+        )
+        InfoRow(
+            label = stringResource(xcj.app.appsets.R.string.website),
+            value = application.website
+                ?: stringResource(xcj.app.appsets.R.string.not_offered)
+        )
+        HorizontalDivider(
+            modifier = Modifier.padding(vertical = 12.dp),
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.12f)
+        )
+        InfoRow(
+            label = stringResource(xcj.app.appsets.R.string.developer_information),
+            value = application.developerInfo
+                ?: stringResource(xcj.app.appsets.R.string.not_offered)
+        )
+    }
+}
+
+/**
+ * Horizontal slide + fade used when switching between platforms/versions. The
+ * direction follows the chip order, so moving right feels like advancing and
+ * moving left feels like going back.
+ */
+private fun contentSwitchTransform(
+    forward: Boolean,
+    travelDivisor: Int = 6,
+): ContentTransform {
+    val enter = slideInHorizontally(
+        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+        initialOffsetX = { width -> if (forward) width / travelDivisor else -width / travelDivisor }
+    ) + fadeIn(
+        animationSpec = tween(durationMillis = 240, delayMillis = 40)
+    )
+    val exit = slideOutHorizontally(
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+        targetOffsetX = { width ->
+            if (forward) -width / (travelDivisor + 2) else width / (travelDivisor + 2)
+        }
+    ) + fadeOut(animationSpec = tween(durationMillis = 160))
+    return ContentTransform(
+        targetContentEnter = enter,
+        initialContentExit = exit,
+        sizeTransform = SizeTransform(
+            clip = false,
+            sizeAnimationSpec = { _, _ ->
+                tween(durationMillis = 320, easing = FastOutSlowInEasing)
+            }
+        )
+    )
+}
+
+@Composable
+private fun PlatformAndVersionSection(
+    application: Application,
+    platformPosition: Int,
+    onPlatformPositionChange: (Int) -> Unit,
+    onAddPlatformInfoClick: (AppPlatform?) -> Unit,
     onAddVersionInfoClick: (AppPlatform) -> Unit,
     onAddScreenshotInfoClick: (AppPlatform, VersionInfo) -> Unit,
     onAddDownloadInfoClick: (AppPlatform, VersionInfo) -> Unit,
+    onDownloadInfoGetClick: (Application, DownloadInfo) -> Unit,
     onAppScreenshotClick: (ScreenshotInfo, List<ScreenshotInfo>) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(
-            text = stringResource(xcj.app.appsets.R.string.platform),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        )
+    val platforms = application.platforms.orEmpty()
+    val platform = platforms.getOrNull(platformPosition)
+    val colorScheme = MaterialTheme.colorScheme
 
-        Text(text = platform.name ?: "")
-
-        Text(
-            text = stringResource(xcj.app.appsets.R.string.application_package_name),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Text(text = platform.packageName ?: "", maxLines = 8)
-
-        Text(
-            text = stringResource(xcj.app.appsets.R.string.application_introduction),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
-        )
-
-        Text(text = platform.introduction ?: "", maxLines = 8)
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 20.dp),
-        ) {
-            Text(
-                text = stringResource(
-                    xcj.app.appsets.R.string.x_version_information,
-                    platform.versionInfos?.size ?: 0
-                ),
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.align(Alignment.CenterStart)
-            )
-            Row(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .background(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        MaterialTheme.shapes.extraLarge
-                    )
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .clickable(onClick = {
-                        onAddVersionInfoClick(platform)
-                    })
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(xcj.app.appsets.R.string.add_version_information),
-                    fontSize = 13.sp
-                )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        SectionHeader(
+            title = stringResource(xcj.app.appsets.R.string.platform),
+            subtitle = if (platforms.isEmpty()) null else platforms.size.toString(),
+            onAddClick = {
+                onAddPlatformInfoClick(platform)
             }
-        }
-        if (!platform.versionInfos.isNullOrEmpty()) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                var versionPosition by remember {
-                    mutableIntStateOf(0)
-                }
-                val version by remember {
-                    derivedStateOf {
-                        platform.versionInfos[versionPosition]
+        )
+        if (platforms.isEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = stringResource(xcj.app.appsets.R.string.no_platform_information),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colorScheme.onSurfaceVariant
+            )
+        } else {
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalOverscrollBox2(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    platforms.forEachIndexed { index, item ->
+                        FilterChip(
+                            selected = index == platformPosition,
+                            onClick = { onPlatformPositionChange(index) },
+                            label = {
+                                Text(
+                                    text = item.name
+                                        ?: stringResource(xcj.app.appsets.R.string.not_filled),
+                                    fontSize = 12.sp
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = Color.Transparent,
+                                labelColor = colorScheme.onSurfaceVariant,
+                                selectedContainerColor = colorScheme.onSurface.copy(alpha = 0.08f),
+                                selectedLabelColor = colorScheme.onSurface
+                            )
+                        )
                     }
                 }
-                if (platform.versionInfos.size > 1) {
-                    PreviousNextComponent(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 12.dp),
-                        startText = null,
-                        previousText = stringResource(xcj.app.appsets.R.string.previous_version),
-                        nextText = stringResource(xcj.app.appsets.R.string.next_version),
-                        currentPosition = versionPosition,
-                        maxPosition = platform.versionInfos.size - 1,
-                        onPreviousClick = {
-                            if (versionPosition - 1 >= 0)
-                                versionPosition -= 1
-                        },
-                        onNextClick = {
-                            if (versionPosition + 1 < platform.versionInfos.size)
-                                versionPosition += 1
-                        })
-                }
-                AnimatedContent(
-                    targetState = version,
-                    label = "version_animate",
-                    transitionSpec = {
-                        (fadeIn(animationSpec = tween(220))
-                            .togetherWith(fadeOut(animationSpec = tween(90))))
-                    }
-                ) { targetVersionInfo ->
-                    VersionInfo(
-                        version = targetVersionInfo,
-                        onAddScreenshotInfoClick = {
-                            onAddScreenshotInfoClick(platform, targetVersionInfo)
-                        },
-                        onAddDownloadInfoClick = {
-                            onAddDownloadInfoClick(platform, targetVersionInfo)
-                        },
+            }
+            AnimatedContent(
+                targetState = platform,
+                transitionSpec = {
+                    val initialIndex = platforms.indexOf(initialState)
+                    val targetIndex = platforms.indexOf(targetState)
+                    contentSwitchTransform(forward = targetIndex >= initialIndex)
+                },
+                label = "platformContent",
+                modifier = Modifier.fillMaxWidth()
+            ) { animatedPlatform ->
+                if (animatedPlatform != null) {
+                    PlatformContent(
+                        application = application,
+                        platform = animatedPlatform,
+                        onAddVersionInfoClick = onAddVersionInfoClick,
+                        onAddScreenshotInfoClick = onAddScreenshotInfoClick,
+                        onAddDownloadInfoClick = onAddDownloadInfoClick,
+                        onDownloadInfoGetClick = onDownloadInfoGetClick,
                         onAppScreenshotClick = onAppScreenshotClick
                     )
                 }
@@ -623,228 +533,521 @@ fun PlatformInfo(
 }
 
 @Composable
-fun VersionInfo(
-    version: VersionInfo,
-    onAddScreenshotInfoClick: () -> Unit,
-    onAddDownloadInfoClick: () -> Unit,
+private fun PlatformContent(
+    application: Application,
+    platform: AppPlatform,
+    onAddVersionInfoClick: (AppPlatform) -> Unit,
+    onAddScreenshotInfoClick: (AppPlatform, VersionInfo) -> Unit,
+    onAddDownloadInfoClick: (AppPlatform, VersionInfo) -> Unit,
+    onDownloadInfoGetClick: (Application, DownloadInfo) -> Unit,
     onAppScreenshotClick: (ScreenshotInfo, List<ScreenshotInfo>) -> Unit,
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Text(
-            text = stringResource(xcj.app.appsets.R.string.version_information),
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
+    val colorScheme = MaterialTheme.colorScheme
+    val versions = platform.versionInfos.orEmpty()
+    var versionPosition by remember(platform.id) {
+        mutableIntStateOf(0)
+    }
+    val version = versions.getOrNull(versionPosition)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Spacer(modifier = Modifier.height(16.dp))
+        InfoRow(
+            label = stringResource(xcj.app.appsets.R.string.application_package_name),
+            value = platform.packageName
+                ?: stringResource(xcj.app.appsets.R.string.not_filled)
         )
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .border(
-                    width = 1.dp,
-                    color = MaterialTheme.colorScheme.outline,
-                    shape = MaterialTheme.shapes.extraLarge
-                )
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        if (!platform.introduction.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = stringResource(
-                    id = xcj.app.appsets.R.string.version_x,
-                    version.version ?: ""
-                )
+                text = stringResource(xcj.app.appsets.R.string.application_introduction),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
             )
-
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = stringResource(
-                    xcj.app.appsets.R.string.version_code_x,
-                    version.versionCode ?: ""
-                )
-            )
-
-            Text(
-                text = stringResource(
-                    xcj.app.appsets.R.string.version_changes_x,
-                    version.changes ?: ""
-                )
-            )
-
-            Text(
-                text = stringResource(
-                    xcj.app.appsets.R.string.version_package_size_x,
-                    version.packageSize ?: ""
-                )
+                text = platform.introduction.orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colorScheme.onSurfaceVariant
             )
         }
-
-        Box(Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(xcj.app.appsets.R.string.screenshots),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Row(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .background(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        MaterialTheme.shapes.extraLarge
-                    )
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .clickable(onClick = onAddScreenshotInfoClick)
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = stringResource(id = xcj.app.appsets.R.string.add_to), fontSize = 13.sp)
+        Spacer(modifier = Modifier.height(20.dp))
+        SectionHeader(
+            title = stringResource(xcj.app.appsets.R.string.version_information),
+            subtitle = if (versions.isEmpty()) null else versions.size.toString(),
+            onAddClick = {
+                onAddVersionInfoClick(platform)
             }
-        }
-        if (!version.screenshotInfos.isNullOrEmpty()) {
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                version.screenshotInfos.forEachIndexed { index, screenShot ->
-                    Row {
-                        Spacer(modifier = Modifier.width(12.dp))
-                        AnyImage(
-                            modifier = Modifier
-                                .size(200.dp)
-                                .background(
-                                    MaterialTheme.colorScheme.outline,
-                                    MaterialTheme.shapes.medium
+        )
+        if (versions.isEmpty()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = stringResource(xcj.app.appsets.R.string.no_version_information),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colorScheme.onSurfaceVariant
+            )
+        } else {
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalOverscrollBox2(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    versions.forEachIndexed { index, item ->
+                        FilterChip(
+                            selected = index == versionPosition,
+                            onClick = { versionPosition = index },
+                            label = {
+                                Text(
+                                    text = item.version
+                                        ?: stringResource(xcj.app.appsets.R.string.not_filled),
+                                    fontSize = 12.sp
                                 )
-                                .clip(MaterialTheme.shapes.medium)
-                                .clickable(
-                                    onClick = {
-                                        onAppScreenshotClick(screenShot, version.screenshotInfos)
-                                    }
-                                ),
-                            model = screenShot.url
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = Color.Transparent,
+                                labelColor = colorScheme.onSurfaceVariant,
+                                selectedContainerColor = colorScheme.onSurface.copy(alpha = 0.08f),
+                                selectedLabelColor = colorScheme.onSurface
+                            )
                         )
-                        if (index == version.screenshotInfos.size - 1) {
-                            Spacer(modifier = Modifier.width(12.dp))
-                        }
                     }
                 }
             }
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(100.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = stringResource(xcj.app.appsets.R.string.no_screenshot))
-            }
-        }
-        Box(Modifier.fillMaxWidth()) {
-            Text(
-                text = stringResource(
-                    xcj.app.appsets.R.string.download_information_x,
-                    version.downloadInfos?.size ?: 0
-                ),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Row(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .background(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        MaterialTheme.shapes.extraLarge
+            AnimatedContent(
+                targetState = version,
+                transitionSpec = {
+                    val initialIndex = versions.indexOf(initialState)
+                    val targetIndex = versions.indexOf(targetState)
+                    contentSwitchTransform(
+                        forward = targetIndex >= initialIndex,
+                        travelDivisor = 8
                     )
-                    .clip(MaterialTheme.shapes.extraLarge)
-                    .clickable(onClick = onAddDownloadInfoClick)
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(text = stringResource(id = xcj.app.appsets.R.string.add_to), fontSize = 13.sp)
-            }
-        }
-
-        if (version.downloadInfos.isNullOrEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(200.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(text = stringResource(xcj.app.appsets.R.string.no_download_link_provided))
-
+                },
+                label = "versionContent",
+                modifier = Modifier.fillMaxWidth()
+            ) { versionItem ->
+                if (versionItem != null) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        VersionContent(
+                            application = application,
+                            platform = platform,
+                            version = versionItem,
+                            onAddScreenshotInfoClick = onAddScreenshotInfoClick,
+                            onAddDownloadInfoClick = onAddDownloadInfoClick,
+                            onDownloadInfoGetClick = onDownloadInfoGetClick,
+                            onAppScreenshotClick = onAppScreenshotClick
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-fun PreviousNextComponent(
-    modifier: Modifier,
-    startText: String? = null,
-    previousText: String,
-    nextText: String,
-    currentPosition: Int,
-    maxPosition: Int,
-    onPreviousClick: () -> Unit,
-    onNextClick: () -> Unit,
+private fun VersionContent(
+    application: Application,
+    platform: AppPlatform,
+    version: VersionInfo,
+    onAddScreenshotInfoClick: (AppPlatform, VersionInfo) -> Unit,
+    onAddDownloadInfoClick: (AppPlatform, VersionInfo) -> Unit,
+    onDownloadInfoGetClick: (Application, DownloadInfo) -> Unit,
+    onAppScreenshotClick: (ScreenshotInfo, List<ScreenshotInfo>) -> Unit,
 ) {
-    Row(
-        modifier = modifier.padding(vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (!startText.isNullOrEmpty()) {
-            Text(text = startText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(modifier = Modifier.weight(1f))
-        Row(
-            modifier = Modifier
-                .animateContentSize()
-        ) {
-            if (currentPosition > 0) {
-                Row(
-                    modifier = Modifier
-                        .background(
-                            MaterialTheme.colorScheme.secondaryContainer,
-                            MaterialTheme.shapes.extraLarge
-                        )
-                        .clip(MaterialTheme.shapes.extraLarge)
-                        .clickable(onClick = onPreviousClick)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(id = xcj.app.compose_share.R.drawable.ic_round_chevron_left_24),
-                        contentDescription = "previous"
-                    )
-                    Text(
-                        text = previousText,
-                        fontSize = 13.sp,
+    val colorScheme = MaterialTheme.colorScheme
+    val screenshots = version.screenshotInfos.orEmpty()
+    val downloads = version.downloadInfos.orEmpty()
+
+    Spacer(modifier = Modifier.height(20.dp))
+    Text(
+        text = version.version ?: stringResource(xcj.app.appsets.R.string.not_filled),
+        style = MaterialTheme.typography.titleLarge,
+        fontWeight = FontWeight.Bold
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+        text = stringResource(
+            xcj.app.appsets.R.string.version_code_x,
+            version.versionCode ?: stringResource(xcj.app.appsets.R.string.not_filled)
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = colorScheme.onSurfaceVariant
+    )
+    if (!version.packageSize.isNullOrBlank()) {
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = stringResource(
+                xcj.app.appsets.R.string.version_package_size_x,
+                version.packageSize.orEmpty()
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = colorScheme.onSurfaceVariant
+        )
+    }
+    if (!version.changes.isNullOrBlank()) {
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = stringResource(
+                xcj.app.appsets.R.string.version_changes_x,
+                version.changes.orEmpty()
+            ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colorScheme.onSurfaceVariant
+        )
+    }
+    if (!version.privacyUrl.isNullOrBlank()) {
+        val context = LocalContext.current
+        TextButton(
+            onClick = {
+                runCatching {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(version.privacyUrl))
                     )
                 }
-            }
-            if (currentPosition in 1 until maxPosition) {
-                Spacer(modifier = Modifier.width(12.dp))
-            }
-            if (currentPosition < maxPosition) {
-                Row(
-                    modifier = Modifier
-                        .background(
-                            MaterialTheme.colorScheme.secondaryContainer,
-                            MaterialTheme.shapes.extraLarge
-                        )
-                        .clip(MaterialTheme.shapes.extraLarge)
-                        .clickable(onClick = onNextClick)
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Text(
-                        text = nextText,
-                        fontSize = 13.sp,
-                    )
-                    Icon(
-                        painter = painterResource(id = xcj.app.compose_share.R.drawable.ic_round_chevron_right_24),
-                        contentDescription = "next"
+            },
+            contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = colorScheme.onSurfaceVariant)
+        ) {
+            Text(text = stringResource(xcj.app.appsets.R.string.privacy_policy))
+        }
+    }
+
+    Spacer(modifier = Modifier.height(20.dp))
+    SectionHeader(
+        title = stringResource(xcj.app.appsets.R.string.screenshots),
+        subtitle = screenshots.size.toString(),
+        onAddClick = {
+            onAddScreenshotInfoClick(platform, version)
+        }
+    )
+    if (screenshots.isEmpty()) {
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = stringResource(xcj.app.appsets.R.string.no_screenshot),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colorScheme.onSurfaceVariant
+        )
+    } else {
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalOverscrollBox2(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                screenshots.forEach { screenshot ->
+                    AnyImage(
+                        modifier = Modifier
+                            .width(240.dp)
+                            .height(140.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                onAppScreenshotClick(screenshot, screenshots)
+                            },
+                        model = screenshot.url
                     )
                 }
             }
         }
     }
+
+    Spacer(modifier = Modifier.height(20.dp))
+    SectionHeader(
+        title = stringResource(
+            xcj.app.appsets.R.string.download_information_x,
+            downloads.size
+        ),
+        onAddClick = {
+            onAddDownloadInfoClick(platform, version)
+        }
+    )
+    if (downloads.isEmpty()) {
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = stringResource(xcj.app.appsets.R.string.no_download_link_provided),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colorScheme.onSurfaceVariant
+        )
+    } else {
+        Spacer(modifier = Modifier.height(10.dp))
+        downloads.forEachIndexed { index, downloadInfo ->
+            DownloadRow(
+                application = application,
+                downloadInfo = downloadInfo,
+                onDownloadClick = {
+                    onDownloadInfoGetClick(application, downloadInfo)
+                }
+            )
+            if (index != downloads.lastIndex) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 10.dp),
+                    color = colorScheme.outline.copy(alpha = 0.12f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadRow(
+    application: Application,
+    downloadInfo: DownloadInfo,
+    onDownloadClick: () -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = downloadInfo.description
+                    ?: stringResource(xcj.app.appsets.R.string.not_filled),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            val sizeLabel = stringResource(xcj.app.appsets.R.string.size_label)
+            val architectureLabel = stringResource(xcj.app.appsets.R.string.architecture_label)
+            val notFilled = stringResource(xcj.app.appsets.R.string.not_filled)
+            val sizeValue = downloadInfo.size ?: notFilled
+            val architectureValue = downloadInfo.architectures?.joinToString(" / ") ?: notFilled
+            Text(
+                text = "$sizeLabel: $sizeValue  ·  $architectureLabel: $architectureValue",
+                style = MaterialTheme.typography.bodySmall,
+                color = colorScheme.onSurfaceVariant
+            )
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        TextButton(
+            onClick = onDownloadClick,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = colorScheme.onSurface)
+        ) {
+            Text(
+                text = if (application.price.isNullOrEmpty()) {
+                    stringResource(xcj.app.appsets.R.string.download)
+                } else {
+                    stringResource(xcj.app.appsets.R.string.buy)
+                },
+                fontSize = 12.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onAddClick: (() -> Unit)? = null,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        if (onAddClick != null) {
+            TextButton(
+                onClick = onAddClick,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = colorScheme.onSurfaceVariant)
+            ) {
+                Icon(
+                    modifier = Modifier.size(16.dp),
+                    painter = painterResource(xcj.app.compose_share.R.drawable.ic_round_add_24),
+                    contentDescription = null
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text(
+                    text = stringResource(xcj.app.appsets.R.string.add_to),
+                    fontSize = 12.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(
+    label: String,
+    value: String,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}
+
+@Composable
+fun DownloadBottomSheetContent(
+    application: Application,
+    appPlatform: AppPlatform,
+    onDownloadInfoGetClick: (Application, DownloadInfo) -> Unit,
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val versions = appPlatform.versionInfos.orEmpty()
+    Column(
+        modifier = Modifier
+            .heightIn(min = 440.dp)
+            .padding(horizontal = 16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppIcon(
+                model = application.bioUrl ?: application.iconUrl,
+                name = application.bioName ?: application.name,
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = application.bioName ?: application.name.orEmpty(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(modifier = Modifier.height(18.dp))
+        if (!application.price.isNullOrEmpty()) {
+            Text(text = stringResource(xcj.app.appsets.R.string.application_paid_download_tips))
+            Spacer(modifier = Modifier.height(16.dp))
+            Box(
+                modifier = Modifier
+                    .height(120.dp)
+                    .fillMaxWidth()
+                    .border(
+                        width = 1.dp,
+                        color = colorScheme.outline,
+                        shape = RoundedCornerShape(24.dp)
+                    )
+            ) {
+                Text(
+                    text = "${application.price} ${application.priceUnit.orEmpty()}",
+                    fontSize = 42.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+                onClick = { }
+            ) {
+                Text(text = stringResource(xcj.app.appsets.R.string.buy))
+            }
+        } else {
+            val versionsWithDownloads = versions.filter {
+                !it.downloadInfos.isNullOrEmpty()
+            }
+            if (versionsWithDownloads.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(
+                            xcj.app.appsets.R.string.no_download_link_provided
+                        ),
+                        color = colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    versionsWithDownloads.forEachIndexed { index, version ->
+                        item(key = "version-$index-${version.id ?: version.version}") {
+                            Column {
+                                Text(
+                                    text = stringResource(
+                                        xcj.app.appsets.R.string.version_x,
+                                        version.version
+                                            ?: stringResource(xcj.app.appsets.R.string.not_filled)
+                                    ),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                version.downloadInfos.orEmpty().forEach { downloadInfo ->
+                                    DownloadRow(
+                                        application = application,
+                                        downloadInfo = downloadInfo,
+                                        onDownloadClick = {
+                                            onDownloadInfoGetClick(application, downloadInfo)
+                                        }
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+    }
+}
+
+private val UPDATE_TIME_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+
+private fun formatUpdateTime(raw: String?): String? {
+    if (raw.isNullOrBlank()) {
+        return null
+    }
+    val zone = ZoneId.systemDefault()
+    val epochMillis = raw.toLongOrNull()?.let { value ->
+        if (value < 100_000_000_000L) value * 1000 else value
+    }
+    val zoned = if (epochMillis != null) {
+        Instant.ofEpochMilli(epochMillis).atZone(zone)
+    } else {
+        runCatching {
+            OffsetDateTime.parse(raw).atZoneSameInstant(zone)
+        }.getOrNull() ?: runCatching {
+            LocalDateTime.parse(raw).atZone(zone)
+        }.getOrNull() ?: runCatching {
+            LocalDateTime.parse(
+                raw,
+                DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+            ).atZone(zone)
+        }.getOrNull() ?: runCatching {
+            LocalDateTime.parse(
+                raw,
+                DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+            ).atZone(zone)
+        }.getOrNull()
+    }
+    return zoned?.format(UPDATE_TIME_FORMATTER) ?: raw
 }

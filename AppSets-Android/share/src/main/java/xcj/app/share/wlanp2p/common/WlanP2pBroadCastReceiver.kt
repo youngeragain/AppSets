@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.net.NetworkInfo
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.wifi.p2p.WifiP2pManager
 import android.os.Build
@@ -81,18 +80,9 @@ class WlanP2pBroadCastReceiver(
                 )
                 // Connection state changed! We should probably do something about
                 // that.
-                val networkInfo: NetworkInfo? = IntentCompat.getParcelableExtra(
-                    intent, WifiP2pManager.EXTRA_NETWORK_INFO,
-                    NetworkInfo::class.java
-                )
-                if (networkInfo == null) {
-                    return
-                }
-                if (networkInfo.isConnected) {
-                    // We are connected with the other device, request connection
-                    // info to find group owner IP
-                    toRequestConnectionInfo()
-                }
+                // Query the current group directly instead of reading the
+                // deprecated NetworkInfo extra.
+                toRequestConnectionInfo()
 
             }
 

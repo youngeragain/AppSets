@@ -18,6 +18,15 @@ interface FileIO {
         fun onProgress(id: String, total: Long, current: Long)
     }
 
+    /**
+     * Progress observers are keyed by upload endpoint. Several uploads can run at the
+     * same time (e.g. sending multiple attachments), so a single observer slot lost
+     * every progress update except the last registered one.
+     */
+    fun registerProgressObserver(observer: ProgressObserver) {}
+
+    fun unregisterProgressObserver(id: String) {}
+
     interface UploadResultObserver {
         fun id(): String
         fun removeOnDone(): Boolean = true
