@@ -15,6 +15,7 @@ plugins {
 configure<ApplicationExtension> {
     namespace = "xcj.app.container"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
     signingConfigs {
         getKeystoreProperties()?.let { props ->

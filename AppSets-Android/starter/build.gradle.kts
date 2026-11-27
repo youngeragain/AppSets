@@ -9,6 +9,7 @@ plugins {
 configure<LibraryExtension> {
     namespace = "xcj.app.starter"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
     defaultConfig {
         //applicationId "xcj.app.stater"
         minSdk = libs.versions.android.minSdk.get().toInt()

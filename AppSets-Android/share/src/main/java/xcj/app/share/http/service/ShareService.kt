@@ -3,9 +3,12 @@ package xcj.app.share.http.service
 import android.content.Context
 import xcj.app.share.http.base.HttpShareDevice
 import xcj.app.share.http.model.ContentInfoList
+import xcj.app.share.http.model.WebShareContentList
 import xcj.app.starter.foundation.http.DesignResponse
+import xcj.app.web.webserver.base.ApiRouteStatus
 import xcj.app.web.webserver.base.ContentDownloadN
 import xcj.app.web.webserver.base.ContentUploadN
+import xcj.app.web.webserver.base.WebContent
 
 interface ShareService {
     fun greeting(context: Context, clientHost: String): DesignResponse<String>
@@ -86,4 +89,37 @@ interface ShareService {
         clientHost: String,
         device: HttpShareDevice
     ): DesignResponse<HttpShareDevice>
+
+    // ---------------------------------------------------------------------
+    // Browser-facing API. These routes are used by ShareWebController and do
+    // not require the custom headers of the native share API.
+    // ---------------------------------------------------------------------
+
+    fun getWebIndex(context: Context, clientHost: String): WebContent
+
+    fun getWebContentList(
+        context: Context,
+        clientHost: String,
+        uri: String
+    ): DesignResponse<WebShareContentList>
+
+    fun getWebContent(
+        context: Context,
+        clientHost: String,
+        contentId: String,
+        download: Boolean
+    ): DesignResponse<ContentDownloadN>
+
+    fun getWebText(
+        context: Context,
+        clientHost: String,
+        contentId: String
+    ): WebContent
+
+    fun getApiListPage(context: Context, clientHost: String): WebContent
+
+    fun getApiListStatus(
+        context: Context,
+        clientHost: String
+    ): DesignResponse<List<ApiRouteStatus>>
 }

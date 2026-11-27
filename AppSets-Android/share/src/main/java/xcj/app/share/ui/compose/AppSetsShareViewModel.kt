@@ -21,8 +21,6 @@ import xcj.app.share.base.ShareMethod
 import xcj.app.share.http.HttpShareMethod
 import xcj.app.share.http.base.HttpShareDevice
 import xcj.app.share.http.model.ContentInfoList
-import xcj.app.share.wlanp2p.WlanP2pShareMethod
-import xcj.app.share.wlanp2p.base.P2pShareDevice
 import xcj.app.starter.android.util.FileUtil
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.web.webserver.base.DataProgressInfo
@@ -57,7 +55,7 @@ class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
     }
 
     val shareMethodTypeState: MutableState<Class<*>> =
-        mutableStateOf(WlanP2pShareMethod::class.java)
+        mutableStateOf(HttpShareMethod::class.java)
 
     val deviceContentListMap: MutableMap<ShareDevice, ContentInfoList> = mutableStateMapOf()
 
@@ -85,7 +83,8 @@ class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
     val receiveDataProgressMap: MutableMap<String, DataProgressInfo> =
         mutableStateMapOf()
 
-    val boxFocusInfo: MutableState<BoxFocusInfo> = mutableStateOf(BoxFocusInfo())
+    val boxFocusInfo: MutableState<BoxFocusInfo> =
+        mutableStateOf(BoxFocusInfo(receiveBoxFocus = true))
 
     fun updateBoxFocusInfo(boxFocusInfo: BoxFocusInfo) {
         this.boxFocusInfo.value = boxFocusInfo
@@ -119,81 +118,7 @@ class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
         }
     }
 
-    fun updateDeviceName(shareMethod: ShareMethod, deviceName: DeviceName) {
-        PurpleLogger.current.d(
-            TAG,
-            "updateDeviceName, deviceName:$deviceName, thread:${Thread.currentThread()}"
-        )
-        when (shareMethod) {
-            is WlanP2pShareMethod -> {
-                val shareDeviceList =
-                    shareDeviceListState.value.filterIsInstance<P2pShareDevice>()
-                if (!shareDeviceList.isEmpty()) {
-                    PurpleLogger.current.d(
-                        TAG,
-                        "updateDeviceName, update ShareDeviceList, oldShareDeviceList:${shareDeviceList}"
-                    )
-                    val newShareDeviceList = mutableListOf<ShareDevice>()
-                    var needToUpdate = false
-                    shareDeviceList.forEach {
-                        val newShareDevice = if (
-                            it.deviceName.rawName == deviceName.rawName
-                        ) {
-                            needToUpdate = true
-                            it.copy(deviceName = deviceName)
-                        } else {
-                            it.copy()
-                        }
-                        newShareDeviceList.add(newShareDevice)
-                    }
-                    PurpleLogger.current.d(
-                        TAG,
-                        "updateDeviceName, update ShareDeviceList, needToUpdate:${needToUpdate}"
-                    )
-                    if (needToUpdate) {
-                        PurpleLogger.current.d(
-                            TAG,
-                            "updateDeviceName, update ShareDeviceList, newShareDeviceList:${newShareDeviceList}"
-                        )
-
-                        updateShareDeviceListWithDiff(shareMethod, newShareDeviceList)
-                        PurpleLogger.current.d(
-                            TAG,
-                            "updateDeviceName, update ShareDeviceList, done!!!"
-                        )
-                    }
-                }
-            }
-        }
-
-        val mySelfShareDevice = mShareDeviceState.value
-        PurpleLogger.current.d(
-            TAG,
-            "updateDeviceName, update mySelfShareDeviceName:${mySelfShareDevice.deviceName} ifNeeded, "
-        )
-
-        if (mySelfShareDevice.deviceName.rawName == deviceName.rawName) {
-            when (mySelfShareDevice) {
-                is P2pShareDevice -> {
-
-                    val newMySelfShareDeviceP2pShareDevice =
-                        mySelfShareDevice.copy(deviceName = deviceName)
-                    updateShareDeviceState(newMySelfShareDeviceP2pShareDevice)
-                    PurpleLogger.current.d(
-                        TAG,
-                        "updateDeviceName, update mySelfShareDeviceName done!!!"
-                    )
-                }
-
-                is HttpShareDevice -> {
-
-                }
-            }
-        }
-    }
-
     fun updateShareDeviceListWithDiff(
-        shareMethod: ShareMethod,
         upcomingDevices: List<ShareDevice>
     ) {
         val shareDeviceList = shareDeviceListState.value
@@ -209,80 +134,41 @@ class AppSetsShareViewModel : VisibilityComposeStateViewModel() {
             TAG,
             "updateShareDeviceListWithDiff, old is not empty, update with diff, thread:${Thread.currentThread()}"
         )
-        when (shareMethod) {
-            is WlanP2pShareMethod -> {
-                val newShareDeviceList = mutableListOf<ShareDevice>()
+        // Merge incrementally: discovery events arrive per interface,
+        // so one event may only contain IPv6 while another contains the
+        // IPv4 address. Replacing the address list lost the working
+        // address and made the device unconnectable.
+        val newShareDeviceList = mutableListOf<ShareDevice>()
+        val existingDevices =
+            shareDeviceList.filterIsInstance<HttpShareDevice>().toMutableList()
 
-                val wifiP2pDeviceMapShareDevice =
-                    shareDeviceList.filterIsInstance<P2pShareDevice>()
-                        .associateBy { it.deviceName.rawName }
-
-                upcomingDevices.filterIsInstance<P2pShareDevice>()
-                    .forEach { upcomingDevice ->
-                        val existed =
-                            wifiP2pDeviceMapShareDevice[upcomingDevice.deviceName.rawName]
-                        if (existed != null) {
-                            PurpleLogger.current.d(
-                                TAG,
-                                "updateShareDeviceListWithDiff, upcomingDevice:${upcomingDevice.deviceName} has and old exist!, only change old deviceName"
-                            )
-                            if (existed.deviceName.nickName.isNullOrEmpty()) {
-                                val newToAdd = existed.copy(deviceName = upcomingDevice.deviceName)
-                                newShareDeviceList.add(newToAdd)
-                            } else {
-                                val newToAdd =
-                                    existed.copy()
-                                newShareDeviceList.add(newToAdd)
-                            }
-                        } else {
-                            PurpleLogger.current.d(
-                                TAG,
-                                "updateShareDeviceListWithDiff, upcomingDevice:${upcomingDevice.deviceName} not have old!, use upcoming"
-                            )
-                            newShareDeviceList.add(upcomingDevice)
-                        }
-                    }
-                updateShareDeviceListState(newShareDeviceList)
+        upcomingDevices.filterIsInstance<HttpShareDevice>().forEach { upcomingDevice ->
+            val index = existingDevices.indexOfFirst {
+                it.deviceName.rawName == upcomingDevice.deviceName.rawName
             }
-
-            is HttpShareMethod -> {
-                // Merge incrementally: discovery events arrive per interface,
-                // so one event may only contain IPv6 while another contains the
-                // IPv4 address. Replacing the address list lost the working
-                // address and made the device unconnectable.
-                val newShareDeviceList = mutableListOf<ShareDevice>()
-                val existingDevices =
-                    shareDeviceList.filterIsInstance<HttpShareDevice>().toMutableList()
-
-                upcomingDevices.filterIsInstance<HttpShareDevice>().forEach { upcomingDevice ->
-                    val index = existingDevices.indexOfFirst {
-                        it.deviceName.rawName == upcomingDevice.deviceName.rawName
-                    }
-                    if (index >= 0) {
-                        val existed = existingDevices[index]
-                        val mergedIps =
-                            (upcomingDevice.deviceAddress.ips + existed.deviceAddress.ips)
-                                .distinctBy { it.ip }
-                        val mergedDeviceName = DeviceName(
-                            rawName = upcomingDevice.deviceName.rawName,
-                            nickName = upcomingDevice.deviceName.nickName
-                                ?: existed.deviceName.nickName
-                        )
-                        existingDevices[index] = existed.copy(
-                            deviceName = mergedDeviceName,
-                            deviceAddress = DeviceAddress(ips = mergedIps),
-                            deviceType = upcomingDevice.deviceType,
-                            discoveryEndPoint =
-                                existed.discoveryEndPoint ?: upcomingDevice.discoveryEndPoint
-                        )
-                    } else {
-                        existingDevices.add(upcomingDevice)
-                    }
-                }
-                newShareDeviceList.addAll(existingDevices)
-                updateShareDeviceListState(newShareDeviceList)
+            if (index >= 0) {
+                val existed = existingDevices[index]
+                val mergedIps =
+                    (upcomingDevice.deviceAddress.ips + existed.deviceAddress.ips)
+                        .distinctBy { it.ip }
+                val mergedDeviceName = DeviceName(
+                    rawName = upcomingDevice.deviceName.rawName,
+                    nickName = upcomingDevice.deviceName.nickName
+                        ?: existed.deviceName.nickName
+                )
+                existingDevices[index] = existed.copy(
+                    deviceName = mergedDeviceName,
+                    deviceAddress = DeviceAddress(ips = mergedIps),
+                    deviceType = upcomingDevice.deviceType,
+                    discoveryEndPoint =
+                        existed.discoveryEndPoint ?: upcomingDevice.discoveryEndPoint
+                )
+            } else {
+                existingDevices.add(upcomingDevice)
             }
         }
+        newShareDeviceList.addAll(existingDevices)
+        updateShareDeviceListState(newShareDeviceList)
     }
 
     fun updateShareDeviceListState(shareDeviceList: List<ShareDevice>) {

@@ -7,6 +7,7 @@ plugins {
 configure<ApplicationExtension> {
     namespace = "xcj.app.binder"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
     defaultConfig {
         //applicationId = "xcj.app.binder"
         minSdk = libs.versions.android.minSdk.get().toInt()

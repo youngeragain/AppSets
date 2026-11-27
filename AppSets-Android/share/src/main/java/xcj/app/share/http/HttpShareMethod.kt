@@ -2,9 +2,9 @@ package xcj.app.share.http
 
 import AppSetsShareClientPreSendSheetContent
 import AppSetsSharePinSheetContent
+import android.content.Context.WIFI_SERVICE
 import android.net.Network
 import android.net.wifi.WifiManager
-import android.content.Context.WIFI_SERVICE
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.MutableState
@@ -19,6 +19,7 @@ import xcj.app.share.base.ClientInfo
 import xcj.app.share.base.DataContent
 import xcj.app.share.base.DeviceAddress
 import xcj.app.share.base.DeviceIP
+import xcj.app.share.base.DeviceName
 import xcj.app.share.base.ShareDevice
 import xcj.app.share.base.ShareMethod
 import xcj.app.share.http.base.HttpContent
@@ -55,6 +56,8 @@ class HttpShareMethod : ShareMethod(),
     ContentReceivedListener,
     ComponentsProvider,
     ListenersProvider {
+
+    override var mDeviceName: DeviceName = DeviceName.RANDOM
     companion object {
         private const val TAG = "HttpShareMethod"
         const val NAME = "HTTP"
@@ -382,7 +385,7 @@ class HttpShareMethod : ShareMethod(),
                 TAG,
                 "notifyShareDeviceFoundOnDiscovery, discoveryEndpoint:$discoveryEndpoint, shareDeviceList:$shareDeviceList"
             )
-            viewModel.updateShareDeviceListWithDiff(this@HttpShareMethod, shareDeviceList)
+            viewModel.updateShareDeviceListWithDiff(shareDeviceList)
         }
     }
 
@@ -771,18 +774,20 @@ class HttpShareMethod : ShareMethod(),
     }
 
     fun getPendingSendContentList(uri: String): List<DataContent> {
-        return viewModel.pendingSendContentList
+        // Snapshot the Compose state list: HTTP handlers run on Netty threads
+        // while the UI may still be adding or removing contents.
+        return viewModel.pendingSendContentList.toList()
     }
 
     fun findContentForContentUri(contentId: String): DataContent? {
-        val dataContent = viewModel.pendingSendContentList.firstOrNull {
+        val dataContent = viewModel.pendingSendContentList.toList().firstOrNull {
             it.id == contentId
         }
         return dataContent
     }
 
     fun exchangeDeviceInfo(shareDevice: HttpShareDevice): HttpShareDevice? {
-        viewModel.updateShareDeviceListWithDiff(this, listOf(shareDevice))
+        viewModel.updateShareDeviceListWithDiff(listOf(shareDevice))
         return getCurrentShareDevice()
     }
 

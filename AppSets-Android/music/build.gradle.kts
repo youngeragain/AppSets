@@ -9,6 +9,7 @@ plugins {
 configure<LibraryExtension> {
     namespace = "xcj.app.music"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
     defaultConfig {
         minSdk = libs.versions.android.minSdk.get().toInt()

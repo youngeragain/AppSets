@@ -12,12 +12,9 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import xcj.app.share.http.HttpShareMethod
-import xcj.app.share.rpc.RpcShareMethod
 import xcj.app.share.ui.compose.AppSetsShareActivity
 import xcj.app.share.ui.compose.AppSetsShareViewModel
 import xcj.app.share.util.ShareSystem
-import xcj.app.share.wlanp2p.WlanP2pShareMethod
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.web.webserver.base.DataProgressInfoPool
 import xcj.app.web.webserver.interfaces.ProgressListener
@@ -27,22 +24,6 @@ abstract class ShareMethod : ConnectivityManager.NetworkCallback(), DefaultLifec
 
     companion object {
         private const val TAG = "ShareMethod"
-        fun <SM : ShareMethod> createInstanceByType(shareMethodType: Class<SM>): ShareMethod {
-            when (shareMethodType) {
-                WlanP2pShareMethod::class.java -> {
-                    return WlanP2pShareMethod()
-                }
-
-                HttpShareMethod::class.java -> {
-                    return HttpShareMethod()
-                }
-
-                RpcShareMethod::class.java -> {
-                    return RpcShareMethod()
-                }
-            }
-            throw NotImplementedError()
-        }
     }
 
     val shareContentLocationState: MutableState<String> = mutableStateOf("")

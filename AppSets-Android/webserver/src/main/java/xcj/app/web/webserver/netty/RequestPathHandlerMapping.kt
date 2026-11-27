@@ -22,12 +22,16 @@ import io.netty.handler.stream.ChunkedStream
 import xcj.app.starter.android.util.PurpleLogger
 import xcj.app.starter.foundation.http.DesignResponse
 import xcj.app.starter.util.ContentType
+import xcj.app.web.webserver.base.ApiRequestMonitor
 import xcj.app.web.webserver.base.ContentDownloadN
 import xcj.app.web.webserver.base.InputStreamReadableData
+import xcj.app.web.webserver.base.WebContent
 import xcj.app.web.webserver.interfaces.ComponentsProvider
 import xcj.app.web.webserver.interfaces.ListenersProvider
 import java.io.File
 import java.lang.reflect.ParameterizedType
+import java.net.InetSocketAddress
+import java.net.URLEncoder
 import java.util.UUID
 
 class RequestPathHandlerMapping(
@@ -53,6 +57,17 @@ class RequestPathHandlerMapping(
                 ComposedApiWebHandler.notFoundUriResponse
             )
             return
+        }
+
+        if (!httpRequestWrapper.isRequestCounted) {
+            httpRequestWrapper.isRequestCounted = true
+            val remoteHost = (ctx.channel().remoteAddress() as? InetSocketAddress)
+                ?.address?.hostAddress
+            ApiRequestMonitor.onRequest(
+                path = handlerMethod.uri,
+                method = httpRequestWrapper.httpRequest.method().name(),
+                remoteHost = remoteHost
+            )
         }
 
         handleInternal(
@@ -271,6 +286,15 @@ class RequestPathHandlerMapping(
                 )
             }
 
+            WebContent::class.java -> {
+                handleWebContentResponse(
+                    ctx,
+                    httpRequestWrapper.httpRequest,
+                    response,
+                    returnValueOverride as WebContent
+                )
+            }
+
             ByteArray::class.java -> {
                 val bytes = returnValueOverride as ByteArray
                 val responseBody = Unpooled.wrappedBuffer(bytes)
@@ -334,6 +358,27 @@ class RequestPathHandlerMapping(
                         }
                     }
 
+                    WebContent::class.java -> {
+                        if (data != null) {
+                            handleWebContentResponse(
+                                ctx,
+                                httpRequestWrapper.httpRequest,
+                                response,
+                                data as WebContent
+                            )
+                        } else {
+                            val bytes = handlerMethod.jsonTransformer.toString(returnValueOverride)
+                                .toByteArray()
+                            val responseBody = Unpooled.wrappedBuffer(bytes)
+                            val newResponse = response.replace(responseBody)
+                            ComposedApiWebHandler.responseNormal(
+                                ctx,
+                                httpRequestWrapper.httpRequest,
+                                newResponse
+                            )
+                        }
+                    }
+
                     else -> {
                         val bytes = handlerMethod.jsonTransformer.toString(returnValueOverride)
                             .toByteArray()
@@ -378,16 +423,27 @@ class RequestPathHandlerMapping(
 
         val length = readableData.getLength()
 
+        val disposition = if (contentDownloadN.inline) "inline" else "attachment"
         headers.set(
             HttpHeaderNames.CONTENT_DISPOSITION,
-            "attachment; filename=\"" + contentDownloadN.name + "\""
+            buildContentDisposition(disposition, contentDownloadN.name)
         )
-        headers.set(
-            HttpHeaderNames.TRANSFER_ENCODING,
-            HttpHeaderValues.CHUNKED
-        )
-
-        headers.set(HttpHeaderNames.CONTENT_LENGTH, length)
+        if (!contentDownloadN.contentType.isNullOrEmpty()) {
+            headers.set(HttpHeaderNames.CONTENT_TYPE, contentDownloadN.contentType)
+        }
+        // Never send both Transfer-Encoding: chunked and Content-Length: some
+        // browsers reject such a response. Only use chunked when the stream
+        // length is unknown (negative).
+        if (length >= 0) {
+            headers.remove(HttpHeaderNames.TRANSFER_ENCODING)
+            headers.set(HttpHeaderNames.CONTENT_LENGTH, length)
+        } else {
+            headers.remove(HttpHeaderNames.CONTENT_LENGTH)
+            headers.set(
+                HttpHeaderNames.TRANSFER_ENCODING,
+                HttpHeaderValues.CHUNKED
+            )
+        }
 
         ctx.write(dataContentResponse)
 
@@ -414,6 +470,50 @@ class RequestPathHandlerMapping(
                 }
             }
         }
+    }
+
+    private fun handleWebContentResponse(
+        ctx: ChannelHandlerContext,
+        httpRequest: HttpRequest,
+        httpResponse: DefaultFullHttpResponse,
+        webContent: WebContent
+    ) {
+        val headers = httpResponse.headers()
+        val contentType = if (
+            !webContent.charset.isNullOrEmpty() &&
+            webContent.contentType.startsWith("text/", ignoreCase = true)
+        ) {
+            webContent.contentType + "; charset=" + webContent.charset
+        } else {
+            webContent.contentType
+        }
+        headers.set(HttpHeaderNames.CONTENT_TYPE, contentType)
+        headers.set(HttpHeaderNames.CONTENT_LENGTH, webContent.bytes.size)
+        headers.remove(HttpHeaderNames.TRANSFER_ENCODING)
+        webContent.headers.forEach { (name, value) ->
+            headers.set(name, value)
+        }
+        if (webContent.statusCode != HttpResponseStatus.OK.code()) {
+            httpResponse.setStatus(HttpResponseStatus.valueOf(webContent.statusCode))
+        }
+        val responseBody = Unpooled.wrappedBuffer(webContent.bytes)
+        val newResponse = httpResponse.replace(responseBody)
+        ComposedApiWebHandler.responseNormal(ctx, httpRequest, newResponse)
+    }
+
+    private fun buildContentDisposition(disposition: String, name: String): String {
+        val safeName = name
+            .replace("\r", "")
+            .replace("\n", "")
+            .replace("\"", "'")
+            .ifEmpty { "shared_content" }
+        // Header values are ISO-8859-1 on the wire. Keep the legacy filename
+        // ASCII-only and let filename* carry the original (e.g. Chinese) name.
+        val asciiName = safeName.map { c ->
+            if (c.code in 32..126 && c != '"' && c != '\\') c else '_'
+        }.joinToString("")
+        val encodedName = URLEncoder.encode(safeName, "UTF-8").replace("+", "%20")
+        return disposition + "; filename=\"" + asciiName + "\"; filename*=UTF-8''" + encodedName
     }
 
     private fun handleFileContentResponse(
@@ -500,6 +600,11 @@ class RequestPathHandlerMapping(
                 return ContentType.APPLICATION_OCTET_STREAM
             }
 
+            WebContent::class.java -> {
+                // The entity type is supplied by the WebContent itself.
+                return null
+            }
+
             DesignResponse::class.java -> {
                 val parameterizedType = handlerMethod.method.genericReturnType as ParameterizedType
                 val designResponseValueType = parameterizedType.actualTypeArguments[0]
@@ -510,6 +615,10 @@ class RequestPathHandlerMapping(
 
                     File::class.java -> {
                         return ContentType.APPLICATION_OCTET_STREAM
+                    }
+
+                    WebContent::class.java -> {
+                        return null
                     }
 
                     else -> {

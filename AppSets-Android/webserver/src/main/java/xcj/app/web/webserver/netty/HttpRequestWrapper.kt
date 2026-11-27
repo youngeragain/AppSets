@@ -22,6 +22,9 @@ class HttpRequestWrapper(
 
     var httpContent: HttpContent? = null
 
+    /** Guards [ApiRequestMonitor] against counting every body chunk as a request. */
+    var isRequestCounted: Boolean = false
+
     override fun close() {
         PurpleLogger.current.d(TAG, "close")
         httpPostRequestDecoder?.destroy()

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="appsets_share_http_usage_tips">AppSets Share with HTTP\n</string>
-    <string name="appsets_share_rpc_usage_tips">AppSets Share with RPC\n</string>
     <string name="content_here_can_send">Content here can be send</string>
     <string name="no_devices">No devices</string>
     <string name="nike_name">Nike Name</string>
@@ -12,7 +11,6 @@
     <string name="share_connection_status">Connection status</string>
     <string name="share_http_tips">Share over the local network. Both devices need to be connected to the same Wi-Fi or hotspot.</string>
     <string name="share_server_address">Server address</string>
-    <string name="share_rpc_tips">Discover and transfer content through the RPC service.</string>
     <string name="share_method">Share Method</string>
     <string name="share_protocol">Protocol</string>
     <string name="clear">Clear</string>
@@ -28,7 +26,6 @@
     <string name="need_a_pin">Need a PIN</string>
     <string name="appsets_share_send_tips">Input content</string>
     <string name="devices">Devices</string>
-    <string name="appsets_share_wlanp2p_usage_tips">WLAN P2P uses WIFI Direct and requires the following permissions: \n Nearby devices; Approximate location information; Precise location information; Get WIFI status; Change WIFI status; Nearby WIFI devices; * Turn on WIFI and position switches when using.</string>
     <string name="send_progress_is">Send progress(%s)</string>
 
     <string name="receive_space">Receive</string>
@@ -59,4 +56,9 @@
     <string name="content_save_path">Content save location</string>
     <string name="share_device_connect_tips">Make sure you are connected to WIFI or device hotspot, and you can also scan nearby devices.</string>
 
+    <string name="share_web_interfaces">Web service interfaces</string>
+    <string name="share_web_qr_title">Open web page</string>
+    <string name="share_web_qr_hint">Scan the QR code with another device to open the server web UI.</string>
+    <string name="share_qr_pairing_hint">Or scan to add a device</string>
+    <string name="share_settings_tab">Settings</string>
 </resources>

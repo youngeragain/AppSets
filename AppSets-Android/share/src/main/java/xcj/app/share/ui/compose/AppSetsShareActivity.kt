@@ -23,7 +23,7 @@ import xcj.app.share.base.DataContent
 import xcj.app.share.base.ShareDevice
 import xcj.app.share.base.ShareMethod
 import xcj.app.share.http.HttpShareMethod
-import xcj.app.share.mock.MockShareMethod
+import xcj.app.share.http.common.ServerBootStateInfo
 import xcj.app.share.ui.compose.theme.AppSetsTheme
 import xcj.app.starter.android.ui.base.platform.DesignComponentActivity
 import xcj.app.starter.android.ui.model.PlatformPermissionsUsage
@@ -47,7 +47,7 @@ class AppSetsShareActivity : DesignComponentActivity() {
 
     private val viewModel: AppSetsShareViewModel by viewModels<AppSetsShareViewModel>()
     private var startActivityForResultLauncher: ActivityResultLauncher<Intent>? = null
-    private var shareMethod: ShareMethod = MockShareMethod()
+    private var shareMethod: ShareMethod = HttpShareMethod()
 
     private fun makeActivityResultLauncher() {
         val activityResultCallback = ActivityResultCallback<ActivityResult> { result ->
@@ -128,7 +128,8 @@ class AppSetsShareActivity : DesignComponentActivity() {
             }
         }
         makeActivityResultLauncher()
-        updateShareMethod(HttpShareMethod::class.java)
+        viewModel.updateShareMethodTypeState(HttpShareMethod::class.java)
+        shareMethod.init(this, viewModel)
         handleExternalShareContentIfNeeded(intent)
     }
 
@@ -256,22 +257,31 @@ class AppSetsShareActivity : DesignComponentActivity() {
         viewModel.addPendingContent(this, uri, CONTENT_FORM_SYSTEM_APP)
     }
 
-    fun <SM : ShareMethod> updateShareMethod(shareMethodType: Class<SM>) {
-        val oldShareMethod = getShareMethod()
-        if (oldShareMethod::class.java == shareMethodType) {
-            return
-        }
-        viewModel.updateShareMethodTypeState(shareMethodType)
-        oldShareMethod.destroy()
-        val newShareMethod = ShareMethod.createInstanceByType(shareMethodType)
-        newShareMethod.mDeviceName = oldShareMethod.mDeviceName
-        newShareMethod.init(this, viewModel)
-        shareMethod = newShareMethod
-
-    }
-
     fun sendAll() {
         getShareMethod().sendAll()
+    }
+
+    fun openWebInterfaceList() {
+        val shareMethod = getShareMethod()
+        if (shareMethod !is HttpShareMethod) {
+            return
+        }
+        val booted = shareMethod.serverBootStateInfoState.value as? ServerBootStateInfo.Booted
+            ?: return
+        val ip = booted.availableDeviceIp.firstOrNull()?.ip
+        if (ip.isNullOrEmpty()) {
+            return
+        }
+        val url = "http://$ip:${booted.port}/ui/apis"
+        PurpleLogger.current.d(TAG, "openWebInterfaceList, url:$url")
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }.onFailure {
+            PurpleLogger.current.d(
+                TAG,
+                "openWebInterfaceList, startActivity failed, e:${it.message}"
+            )
+        }
     }
 
     private fun handleExternalShareContentIfNeeded(

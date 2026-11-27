@@ -12,13 +12,13 @@ plugins {
 configure<LibraryExtension> {
     namespace = "xcj.app.appsets"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
     sourceSets {
         // Encapsulates configurations for the main source set.
         getByName("main") {
             // Changes the directory for Java sources. The default directory is
             // "src/main/java".
             java.directories.add("kotlin")
-
             // When you list multiple directories, Gradle uses all of them to collect
             // sources. You should avoid specifying a directory which is a parent to one
             // or more other directories you specify.

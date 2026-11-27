@@ -2,19 +2,15 @@
 
 import android.content.ClipData
 import android.graphics.Bitmap
-import android.net.wifi.p2p.WifiP2pDevice
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +24,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,7 +47,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,23 +61,23 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -89,13 +85,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import xcj.app.compose_share.components.BottomSheetContainer
 import xcj.app.compose_share.components.CenteredDialogContainer
@@ -107,11 +101,8 @@ import xcj.app.share.base.DataContent
 import xcj.app.share.base.ShareDevice
 import xcj.app.share.http.HttpShareMethod
 import xcj.app.share.http.common.ServerBootStateInfo
-import xcj.app.share.rpc.RpcShareMethod
 import xcj.app.share.ui.compose.AppSetsShareActivity
 import xcj.app.share.ui.compose.AppSetsShareViewModel
-import xcj.app.share.wlanp2p.WlanP2pShareMethod
-import xcj.app.share.wlanp2p.base.P2pShareDevice
 import xcj.app.starter.util.QrCodeUtil
 
 data class BoxFocusInfo(
@@ -147,20 +138,15 @@ fun AppSetsShareMainContent(
                     )
                 },
 
-                devicesSpaceContent = {
-                    DevicesSpace(
+                sendSpaceContent = {
+                    SendSpaceWithDevices(
+                        onBackClick = onBackClick,
+                        onAddFileContentClick = onAddFileContentClick,
+                        onAddTextContentClick = onAddTextContentClick,
                         onDiscoveryClick = onDiscoveryClick,
                         onCloseEstablishCLick = onCloseEstablishCLick,
                         onShareDeviceClick = onShareDeviceClick,
                         onScanClick = onScanClick
-                    )
-                },
-
-                sendSpaceContent = {
-                    SendSpace(
-                        onBackClick = onBackClick,
-                        onAddFileContentClick = onAddFileContentClick,
-                        onAddTextContentClick = onAddTextContentClick
                     )
                 }
             )
@@ -174,190 +160,40 @@ fun AppSetsShareMainContent(
 fun AppSetsShareContainer(
     modifier: Modifier = Modifier,
     receivedSpaceContent: @Composable () -> Unit,
-    devicesSpaceContent: @Composable () -> Unit,
     sendSpaceContent: @Composable () -> Unit
 ) {
-    val hapticFeedback = LocalHapticFeedback.current
-    val density = LocalDensity.current
     val viewModel = viewModel<AppSetsShareViewModel>()
-
     val receivedContentList = viewModel.receivedContentList
     val receiveDataProgress by viewModel.receiveDataProgressState
-    val shareDeviceList by viewModel.shareDeviceListState
+    var selectedTab by rememberSaveable {
+        mutableIntStateOf(0)
+    }
+    val saveableStateHolder = rememberSaveableStateHolder()
 
-    var boxSize by remember {
-        mutableStateOf(IntSize.Zero)
+    fun selectTab(index: Int) {
+        viewModel.updateBoxFocusInfo(boxFocusFor(index))
+        selectedTab = index
     }
 
-    var boxFocusInfo by viewModel.boxFocusInfo
-
-    var isFirstIn by remember {
-        mutableStateOf(true)
+    LaunchedEffect(selectedTab) {
+        viewModel.updateBoxFocusInfo(boxFocusFor(selectedTab))
     }
 
-    val scrollState = rememberScrollState()
-
-    LaunchedEffect(boxSize.height) {
-        if (boxSize.height > 0) {
-            isFirstIn = false
+    LaunchedEffect(receiveDataProgress != null) {
+        if (receiveDataProgress != null && selectedTab != SHARE_TAB_SETTINGS) {
+            selectTab(0)
         }
     }
 
-    val anyFocus = boxFocusInfo.receiveBoxFocus ||
-            boxFocusInfo.devicesBoxFocus ||
-            boxFocusInfo.sendBoxFocus
-
-    val sectionSpec = spring<Dp>(
-        dampingRatio = 0.75f,
-        stiffness = 155f
-    )
-    val sideInset = animateDpAsState(
-        targetValue = if (anyFocus) 0.dp else 12.dp,
-        animationSpec = sectionSpec
-    ).value.coerceIn(0.dp, 12.dp)
-    val verticalInset = animateDpAsState(
-        targetValue = if (anyFocus) 0.dp else 12.dp,
-        animationSpec = sectionSpec
-    ).value.coerceIn(0.dp, 12.dp)
-    val sectionGap = animateDpAsState(
-        targetValue = if (anyFocus) 0.dp else 6.dp,
-        animationSpec = sectionSpec
-    ).value.coerceIn(0.dp, 6.dp)
-    val cornerRadius = animateDpAsState(
-        targetValue = if (anyFocus) 0.dp else 28.dp,
-        animationSpec = sectionSpec
-    ).value.coerceIn(0.dp, 28.dp)
-
-    val cardColor = if (isSystemInDarkTheme()) {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    } else {
-        MaterialTheme.colorScheme.surface
-    }
-    val rootColor by animateColorAsState(
-        targetValue = if (anyFocus) {
-            cardColor
-        } else {
-            MaterialTheme.colorScheme.primaryContainer
-        },
-        animationSpec = tween(220),
-        label = "shareRootColor"
-    )
-    val rootContentColor = if (anyFocus) {
-        MaterialTheme.colorScheme.onSurface
-    } else {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    }
-
-    // Unfocused sections keep their natural size. A focused section expands to
-    // the full viewport while the other two are pushed off-screen.
-    val unfocusedHeight = with(density) {
-        (boxSize.height * UNFOCUSED_SECTION_RATIO).toDp()
-    }
-    val focusedHeight = with(density) {
-        boxSize.height.toDp()
-    }
-
-    val receiveBoxHeight =
-        if (boxFocusInfo.receiveBoxFocus) focusedHeight else unfocusedHeight
-    val devicesBoxHeight =
-        if (boxFocusInfo.devicesBoxFocus) focusedHeight else unfocusedHeight
-    val sendBoxHeight =
-        if (boxFocusInfo.sendBoxFocus) focusedHeight else unfocusedHeight
-
-    val receiveBoxHeightState = if (isFirstIn || boxSize.height <= 0) {
-        receiveBoxHeight
-    } else {
-        animateDpAsState(
-            targetValue = receiveBoxHeight,
-            animationSpec = sectionSpec
-        ).value.coerceIn(unfocusedHeight, focusedHeight)
-    }
-
-    val devicesBoxHeightState = if (isFirstIn || boxSize.height <= 0) {
-        devicesBoxHeight
-    } else {
-        animateDpAsState(
-            targetValue = devicesBoxHeight,
-            animationSpec = sectionSpec
-        ).value.coerceIn(unfocusedHeight, focusedHeight)
-    }
-    val sendBoxHeightState = if (isFirstIn || boxSize.height <= 0) {
-        sendBoxHeight
-    } else {
-        animateDpAsState(
-            targetValue = sendBoxHeight,
-            animationSpec = sectionSpec
-        ).value.coerceIn(unfocusedHeight, focusedHeight)
-    }
-
-    // Drive the scroll position with the same spring as the card morph, so all
-    // three focus targets push the other cards out smoothly (previously only
-    // the receive target started at scroll 0 and looked animated).
-    val scrollFraction by animateFloatAsState(
-        targetValue = when {
-            boxFocusInfo.devicesBoxFocus -> 0.5f
-            boxFocusInfo.sendBoxFocus -> 1f
-            else -> 0f
-        },
-        animationSpec = spring(
-            dampingRatio = 0.75f,
-            stiffness = 155f
-        ),
-        label = "shareScrollFraction"
-    )
-
-    LaunchedEffect(boxFocusInfo) {
-        if (isFirstIn || boxSize.height <= 0) {
-            return@LaunchedEffect
-        }
-        // Follow the spring for the duration of the morph, then leave the
-        // scroll position alone so the user can browse the other sections.
-        withTimeoutOrNull(900) {
-            snapshotFlow { scrollFraction }.collect { fraction ->
-                val unfocusedPx = boxSize.height * UNFOCUSED_SECTION_RATIO
-                val target =
-                    (fraction.coerceIn(0f, 1f) * unfocusedPx * 2f).toInt()
-                if (!scrollState.isScrollInProgress) {
-                    scrollState.scrollTo(
-                        target.coerceIn(0, scrollState.maxValue)
-                    )
-                }
-            }
+    LaunchedEffect(receivedContentList.size) {
+        if (receivedContentList.isNotEmpty() && selectedTab != SHARE_TAB_SETTINGS) {
+            selectTab(0)
         }
     }
 
-    LaunchedEffect(boxFocusInfo) {
-        hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-    }
-
-    LaunchedEffect(receiveDataProgress) {
-        if (
-            (receiveDataProgress != null)
-        ) {
-            boxFocusInfo = BoxFocusInfo(receiveBoxFocus = true)
-        }
-    }
-
-    LaunchedEffect(receivedContentList) {
-        if (
-            (receivedContentList.isNotEmpty())
-        ) {
-            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            boxFocusInfo = BoxFocusInfo(receiveBoxFocus = true)
-        }
-    }
-    LaunchedEffect(shareDeviceList) {
-        if (
-            (shareDeviceList.isNotEmpty() && !boxFocusInfo.receiveBoxFocus && !boxFocusInfo.sendBoxFocus)
-        ) {
-            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            boxFocusInfo = BoxFocusInfo(devicesBoxFocus = true)
-        }
-    }
     Surface(
         modifier = modifier.fillMaxSize(),
-        color = rootColor,
-        contentColor = rootContentColor
+        color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
             modifier = Modifier
@@ -366,99 +202,185 @@ fun AppSetsShareContainer(
                 .displayCutoutPadding()
                 .navigationBarsPadding()
         ) {
-            Column(
+            ShareTopTabBar(
+                selectedIndex = selectedTab,
+                onSelect = { selectTab(it) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .weight(1f)
-                    .padding(vertical = verticalInset)
-                    .onSizeChanged {
-                        boxSize = it
-                    }
-                    .verticalScroll(scrollState)
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
             ) {
-                ShareSectionCard(
-                    height = receiveBoxHeightState,
-                    horizontalInset = sideInset,
-                    cornerRadius = cornerRadius,
-                    cardColor = cardColor,
-                    contentPadding = PaddingValues(bottom = sectionGap),
-                    onClick = {
-                        boxFocusInfo =
-                            BoxFocusInfo(receiveBoxFocus = !boxFocusInfo.receiveBoxFocus)
-                    }
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(24.dp),
+                    color = if (isSystemInDarkTheme()) {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    },
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 1.dp
                 ) {
-                    receivedSpaceContent()
-                }
-
-                ShareSectionCard(
-                    height = devicesBoxHeightState,
-                    horizontalInset = sideInset,
-                    cornerRadius = cornerRadius,
-                    cardColor = cardColor,
-                    contentPadding = PaddingValues(vertical = sectionGap),
-                    onClick = {
-                        boxFocusInfo =
-                            BoxFocusInfo(devicesBoxFocus = !boxFocusInfo.devicesBoxFocus)
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        modifier = Modifier.fillMaxSize(),
+                        label = "sharePage"
+                    ) { tab ->
+                        saveableStateHolder.SaveableStateProvider(tab) {
+                            when (tab) {
+                                SHARE_TAB_RECEIVE -> receivedSpaceContent()
+                                SHARE_TAB_SEND -> sendSpaceContent()
+                                else -> SettingsSpace()
+                            }
+                        }
                     }
-                ) {
-                    devicesSpaceContent()
-                }
-
-                ShareSectionCard(
-                    height = sendBoxHeightState,
-                    horizontalInset = sideInset,
-                    cornerRadius = cornerRadius,
-                    cardColor = cardColor,
-                    contentPadding = PaddingValues(top = sectionGap),
-                    onClick = {
-                        boxFocusInfo = BoxFocusInfo(
-                            sendBoxFocus = !boxFocusInfo.sendBoxFocus
-                        )
-                    }
-                ) {
-                    sendSpaceContent()
                 }
             }
         }
     }
 }
 
-private const val UNFOCUSED_SECTION_RATIO = 0.333f
+private const val SHARE_TAB_RECEIVE = 0
+private const val SHARE_TAB_SEND = 1
+private const val SHARE_TAB_SETTINGS = 2
+
+private data class SharePageTab(
+    val title: String,
+    val icon: Int
+)
+
+private fun boxFocusFor(index: Int): BoxFocusInfo {
+    return when (index) {
+        SHARE_TAB_RECEIVE -> BoxFocusInfo(receiveBoxFocus = true)
+        SHARE_TAB_SEND -> BoxFocusInfo(devicesBoxFocus = true, sendBoxFocus = true)
+        else -> BoxFocusInfo()
+    }
+}
 
 @Composable
-private fun ShareSectionCard(
-    height: Dp,
-    horizontalInset: Dp,
-    cornerRadius: Dp,
-    cardColor: Color,
-    contentPadding: PaddingValues,
-    onClick: () -> Unit,
-    content: @Composable () -> Unit,
+private fun ShareTopTabBar(
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = horizontalInset)
-            .height(height)
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-                onClick = onClick
-            )
+    val tabs = listOf(
+        SharePageTab(
+            stringResource(xcj.app.share.R.string.receive_space),
+            xcj.app.compose_share.R.drawable.ic_call_received_24
+        ),
+        SharePageTab(
+            stringResource(xcj.app.share.R.string.send_space),
+            xcj.app.compose_share.R.drawable.ic_send_24
+        ),
+        SharePageTab(
+            stringResource(xcj.app.share.R.string.share_settings_tab),
+            xcj.app.compose_share.R.drawable.ic_settings_24
+        )
+    )
+    Surface(
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(percent = 50),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabs.forEachIndexed { index, tab ->
+                val selected = index == selectedIndex
+                Surface(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(percent = 50))
+                        .clickable { onSelect(index) },
+                    shape = RoundedCornerShape(percent = 50),
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        Color.Transparent
+                    },
+                    contentColor = if (selected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    tonalElevation = 0.dp,
+                    shadowElevation = 0.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            painter = painterResource(tab.icon),
+                            contentDescription = tab.title,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = tab.title,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) {
+                                FontWeight.SemiBold
+                            } else {
+                                FontWeight.Normal
+                            },
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SendSpaceWithDevices(
+    onBackClick: () -> Unit,
+    onAddFileContentClick: () -> Unit,
+    onAddTextContentClick: (String) -> Unit,
+    onDiscoveryClick: () -> Unit,
+    onCloseEstablishCLick: () -> Unit,
+    onShareDeviceClick: (ShareDevice, Int) -> Unit,
+    onScanClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier.fillMaxSize()
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding)
+                .fillMaxWidth()
+                .weight(0.45f)
         ) {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(cornerRadius),
-                color = cardColor,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            ) {
-                content()
-            }
+            DevicesSpace(
+                onDiscoveryClick = onDiscoveryClick,
+                onCloseEstablishCLick = onCloseEstablishCLick,
+                onShareDeviceClick = onShareDeviceClick,
+                onScanClick = onScanClick
+            )
+        }
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(0.55f)
+        ) {
+            SendSpace(
+                onBackClick = onBackClick,
+                onAddFileContentClick = onAddFileContentClick,
+                onAddTextContentClick = onAddTextContentClick
+            )
         }
     }
 }
@@ -483,21 +405,10 @@ fun DevicesSpace(
 
     val coroutineScope = rememberCoroutineScope()
 
-    var isShowSettings by remember {
-        mutableStateOf(false)
-    }
     var isShowDeviceContentList by remember {
         mutableStateOf(false)
     }
     var whichIsShowDeviceContentList: ShareDevice? by remember {
-        mutableStateOf(null)
-    }
-
-    var isShowQrCode by remember {
-        mutableStateOf(false)
-    }
-
-    var qrCodeBitmap: Bitmap? by remember {
         mutableStateOf(null)
     }
 
@@ -511,28 +422,6 @@ fun DevicesSpace(
             shouldShowTips = shareDeviceList.isEmpty()
         }
     }
-
-    LaunchedEffect(isShowQrCode) {
-        if (!isShowQrCode) {
-            return@LaunchedEffect
-        }
-        val shareMethod = appSetsShareActivity.getShareMethod()
-        if (shareMethod !is HttpShareMethod) {
-            return@LaunchedEffect
-        }
-        val serverBootStateInfo = shareMethod.serverBootStateInfoState.value
-        if (serverBootStateInfo !is ServerBootStateInfo.Booted) {
-            return@LaunchedEffect
-        }
-        coroutineScope.launch {
-            val shareQrCodeContent = serverBootStateInfo.availableDeviceIp.joinToString(
-                separator = ":",
-                prefix = "asqr:appsets_share:"
-            ) { it.ip }
-            qrCodeBitmap = QrCodeUtil.encodeAsBitmap(shareQrCodeContent)
-        }
-    }
-
 
     Box(
         modifier = Modifier.fillMaxSize()
@@ -729,56 +618,8 @@ fun DevicesSpace(
                     painter = painterResource(xcj.app.compose_share.R.drawable.ic_outline_qr_code_scanner_24),
                     contentDescription = null
                 )
-                Icon(
-                    modifier = Modifier
-                        .clickable(
-                            onClick = {
-                                isShowQrCode = !isShowQrCode
-                            }
-                        )
-                        .padding(12.dp),
-                    painter = painterResource(xcj.app.compose_share.R.drawable.ic_outline_qr_code_24),
-                    contentDescription = null
-                )
-            }
-            Icon(
-                modifier = Modifier
-                    .clickable(
-                        onClick = {
-                            isShowSettings = true
-                        }
-                    )
-                    .padding(12.dp),
-                painter = painterResource(xcj.app.compose_share.R.drawable.ic_settings_24),
-                contentDescription = null
-            )
-        }
-        AnimatedVisibility(
-            visible = isShowQrCode,
-            enter = fadeIn() + scaleIn(initialScale = 1.5f),
-            exit = fadeOut() + scaleOut(targetScale = 1.5f)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                AsyncImage(
-                    model = qrCodeBitmap,
-                    modifier = Modifier
-                        .size(98.dp)
-                        .clip(MaterialTheme.shapes.extraLarge),
-                    contentDescription = null
-                )
             }
         }
-
-        SettingsSheet(
-            isShow = isShowSettings,
-            onDismissRequest = {
-                isShowSettings = false
-            }
-        )
         DeviceContentListSheet(
             isShow = isShowDeviceContentList,
             shareDevice = whichIsShowDeviceContentList,
@@ -936,228 +777,307 @@ fun DeviceContentListComponent(
 
 
 @Composable
-fun SettingsSheet(
-    isShow: Boolean,
-    onDismissRequest: () -> Unit,
-) {
+fun SettingsSpace() {
     val context = LocalContext.current
     val appSetsShareActivity = context as AppSetsShareActivity
     val viewModel = viewModel<AppSetsShareViewModel>()
     val mShareDevice by viewModel.mShareDeviceState
-    val shareMethodType by viewModel.shareMethodTypeState
     val shareMethod by rememberUpdatedState(
         appSetsShareActivity.getShareMethod()
     )
-    val shareMethods = remember {
-        listOf(
-            WlanP2pShareMethod::class.java to WlanP2pShareMethod.NAME,
-            HttpShareMethod::class.java to HttpShareMethod.NAME,
-            RpcShareMethod::class.java to RpcShareMethod.NAME
-        )
+    var isShowQrCode by rememberSaveable {
+        mutableStateOf(false)
     }
-    CenteredDialogContainer(
-        visible = isShow,
-        onDismissRequest = onDismissRequest,
-        maxWidth = 520.dp
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 12.dp, bottom = 20.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(top = 12.dp, bottom = 20.dp)
+                .padding(horizontal = 24.dp, vertical = 8.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp)
-            ) {
-                Text(
-                    text = stringResource(xcj.app.share.R.string.share_settings),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    modifier = Modifier.padding(top = 4.dp),
-                    text = stringResource(xcj.app.share.R.string.share_settings_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Text(
+                text = stringResource(xcj.app.share.R.string.share_settings),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                modifier = Modifier.padding(top = 4.dp),
+                text = stringResource(xcj.app.share.R.string.share_settings_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        ShareSettingsGroup(
+            title = stringResource(xcj.app.share.R.string.share_device_storage)
+        ) {
+            ShareSettingsValueRow(
+                icon = xcj.app.compose_share.R.drawable.ic_smartphone_24,
+                title = stringResource(xcj.app.share.R.string.nike_name),
+                value = mShareDevice.deviceName.name
+            )
+            ShareSettingsValueRow(
+                icon = xcj.app.compose_share.R.drawable.ic_folder_24,
+                title = stringResource(xcj.app.share.R.string.content_save_path),
+                value = shareMethod.shareContentLocationState.value
+            )
+        }
+
+        ShareSettingsDivider()
+
+        ShareSettingsGroup(
+            title = stringResource(xcj.app.share.R.string.share_method)
+        ) {
+            ShareSettingsValueRow(
+                icon = xcj.app.compose_share.R.drawable.ic_outline_share_24,
+                title = stringResource(xcj.app.share.R.string.share_protocol),
+                value = HttpShareMethod.NAME
+            )
+            ShareSettingsTextRow(
+                text = stringResource(xcj.app.share.R.string.share_http_tips)
+            )
+        }
+
+        val httpShareMethod = shareMethod as? HttpShareMethod
+        if (httpShareMethod != null) {
+            val serverBootStateInfo = httpShareMethod.serverBootStateInfoState.value
+            ShareSettingsDivider()
 
             ShareSettingsGroup(
-                title = stringResource(xcj.app.share.R.string.share_device_storage)
+                title = stringResource(xcj.app.share.R.string.share_transfer_settings)
             ) {
-                ShareSettingsValueRow(
-                    icon = xcj.app.compose_share.R.drawable.ic_smartphone_24,
-                    title = stringResource(xcj.app.share.R.string.nike_name),
-                    value = mShareDevice.deviceName.name
+                ShareSettingsSwitchRow(
+                    icon = xcj.app.compose_share.R.drawable.ic_token_24px,
+                    title = stringResource(xcj.app.share.R.string.need_a_pin),
+                    checked = httpShareMethod.isNeedPinState.value,
+                    onCheckedChange = {
+                        httpShareMethod.updateIsNeedPinState(it)
+                    }
                 )
-                ShareSettingsValueRow(
-                    icon = xcj.app.compose_share.R.drawable.ic_folder_24,
-                    title = stringResource(xcj.app.share.R.string.content_save_path),
-                    value = shareMethod.shareContentLocationState.value
+                ShareSettingsSwitchRow(
+                    icon = xcj.app.compose_share.R.drawable.ic_round_check_24,
+                    title = stringResource(xcj.app.share.R.string.auto_accept),
+                    checked = httpShareMethod.isAutoAcceptState.value,
+                    onCheckedChange = {
+                        httpShareMethod.updateIsAutoAcceptState(it)
+                    }
+                )
+                ShareSettingsSwitchRow(
+                    icon = xcj.app.compose_share.R.drawable.ic_cloud_24,
+                    title = stringResource(xcj.app.share.R.string.prefer_download_self),
+                    checked = httpShareMethod.isPreferDownloadSelfState.value,
+                    onCheckedChange = {
+                        httpShareMethod.updateIsPreferDownloadSelfState(it)
+                    }
                 )
             }
 
             ShareSettingsDivider()
 
             ShareSettingsGroup(
-                title = stringResource(xcj.app.share.R.string.share_method)
+                title = stringResource(xcj.app.share.R.string.share_connection_status)
             ) {
-                ShareSettingsChoiceRow(
-                    icon = xcj.app.compose_share.R.drawable.ic_outline_share_24,
-                    title = stringResource(xcj.app.share.R.string.share_protocol),
-                    choices = shareMethods,
-                    currentChoice = shareMethodType,
-                    onChoiceClick = { shareMethodClass ->
-                        when (shareMethodClass) {
-                            WlanP2pShareMethod::class.java ->
-                                appSetsShareActivity.updateShareMethod(
-                                    WlanP2pShareMethod::class.java
-                                )
+                ShareSettingsSwitchRow(
+                    icon = xcj.app.compose_share.R.drawable.ic_language_24,
+                    title = stringResource(xcj.app.share.R.string.server_status),
+                    subtitle = when (serverBootStateInfo) {
+                        is ServerBootStateInfo.NotBooted ->
+                            stringResource(xcj.app.share.R.string.server_is_not_boot)
 
-                            HttpShareMethod::class.java ->
-                                appSetsShareActivity.updateShareMethod(
-                                    HttpShareMethod::class.java
-                                )
+                        is ServerBootStateInfo.Booted ->
+                            stringResource(xcj.app.share.R.string.server_booted)
 
-                            RpcShareMethod::class.java ->
-                                appSetsShareActivity.updateShareMethod(
-                                    RpcShareMethod::class.java
-                                )
-                        }
+                        is ServerBootStateInfo.BootFailed ->
+                            stringResource(
+                                xcj.app.share.R.string.sever_boot_failed,
+                                serverBootStateInfo.reason ?: ""
+                            )
+                    },
+                    checked = serverBootStateInfo is ServerBootStateInfo.Booted,
+                    onCheckedChange = {
+                        httpShareMethod.toggleServer()
                     }
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                when (shareMethodType) {
-                    WlanP2pShareMethod::class.java -> {
-                        val wlanP2pShareMethod = shareMethod as? WlanP2pShareMethod
-                        if (wlanP2pShareMethod != null) {
-                            val enableInfo by wlanP2pShareMethod.wifiP2PEnableInfoState
-                            ShareSettingsTextRow(
-                                text = stringResource(
-                                    xcj.app.share.R.string.appsets_share_wlanp2p_usage_tips
+                when (serverBootStateInfo) {
+                    is ServerBootStateInfo.Booted -> {
+                        ShareSettingsValueRow(
+                            icon = xcj.app.compose_share.R.drawable.ic_outline_language_24,
+                            title = stringResource(xcj.app.share.R.string.share_server_address),
+                            value = serverBootStateInfo.availableAddressInfo.joinToString(
+                                "\n"
+                            ) { "${it}:${serverBootStateInfo.port}" }
+                        )
+                        ShareSettingsValueRow(
+                            icon = xcj.app.compose_share.R.drawable.ic_language_24,
+                            title = stringResource(
+                                xcj.app.share.R.string.share_web_interfaces
+                            ),
+                            value = serverBootStateInfo.availableDeviceIp.joinToString(
+                                "\n"
+                            ) {
+                                "http://${it.ip}:${serverBootStateInfo.port}/ui/index"
+                            },
+                            onClick = { appSetsShareActivity.openWebInterfaceList() }
+                        )
+                        ShareSettingsValueRow(
+                            icon = xcj.app.compose_share.R.drawable.ic_outline_qr_code_24,
+                            title = stringResource(
+                                xcj.app.share.R.string.share_web_qr_title
+                            ),
+                            value = stringResource(
+                                xcj.app.share.R.string.share_web_qr_hint
+                            ),
+                            onClick = {
+                                isShowQrCode = !isShowQrCode
+                            }
+                        )
+                        AnimatedVisibility(
+                            visible = isShowQrCode,
+                            enter = fadeIn(),
+                            exit = fadeOut()
+                        ) {
+                            ShareQrCodeCard(
+                                modifier = Modifier.padding(
+                                    horizontal = 24.dp,
+                                    vertical = 8.dp
                                 )
                             )
-                            val p2pShareDevice = mShareDevice as? P2pShareDevice
-                            if (p2pShareDevice != null) {
-                                ShareSettingsValueRow(
-                                    icon = xcj.app.compose_share.R.drawable.ic_switch_24,
-                                    title = p2pShareDevice.deviceName.rawName,
-                                    value = getP2pShareDeviceStatus(p2pShareDevice).second
-                                )
-                            }
-                            if (!enableInfo.enable) {
-                                ShareSettingsTextRow(
-                                    text = enableInfo.reason ?: "",
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
                         }
                     }
 
-                    HttpShareMethod::class.java -> {
+                    is ServerBootStateInfo.BootFailed -> {
                         ShareSettingsTextRow(
-                            text = stringResource(xcj.app.share.R.string.share_http_tips)
+                            text = stringResource(
+                                xcj.app.share.R.string.sever_boot_failed,
+                                serverBootStateInfo.reason ?: ""
+                            ),
+                            color = MaterialTheme.colorScheme.error
                         )
                     }
 
-                    RpcShareMethod::class.java -> {
-                        ShareSettingsTextRow(
-                            text = stringResource(xcj.app.share.R.string.share_rpc_tips)
-                        )
-                    }
+                    is ServerBootStateInfo.NotBooted -> Unit
                 }
             }
+        }
+    }
+}
 
-            val httpShareMethod =
-                if (shareMethodType == HttpShareMethod::class.java) {
-                    shareMethod as? HttpShareMethod
-                } else {
-                    null
-                }
-            if (httpShareMethod != null) {
-                val serverBootStateInfo = httpShareMethod.serverBootStateInfoState.value
-                ShareSettingsDivider()
+@Composable
+private fun ShareQrCodeCard(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val appSetsShareActivity = context as AppSetsShareActivity
+    var webUiUrl by remember {
+        mutableStateOf("")
+    }
+    var webQrCode by remember {
+        mutableStateOf<Bitmap?>(null)
+    }
+    var pairingQrCode by remember {
+        mutableStateOf<Bitmap?>(null)
+    }
+    val shareMethod = appSetsShareActivity.getShareMethod() as? HttpShareMethod
+    val serverBootStateInfo = shareMethod?.serverBootStateInfoState?.value
 
-                ShareSettingsGroup(
-                    title = stringResource(xcj.app.share.R.string.share_transfer_settings)
+    LaunchedEffect(serverBootStateInfo) {
+        webUiUrl = ""
+        webQrCode = null
+        pairingQrCode = null
+        if (serverBootStateInfo !is ServerBootStateInfo.Booted) {
+            return@LaunchedEffect
+        }
+        val ip = serverBootStateInfo.availableDeviceIp.firstOrNull()?.ip
+        if (ip.isNullOrEmpty()) {
+            return@LaunchedEffect
+        }
+        webUiUrl = "http://$ip:${serverBootStateInfo.port}/ui/index"
+        webQrCode = QrCodeUtil.encodeAsBitmap(webUiUrl)
+        val pairingContent = serverBootStateInfo.availableDeviceIp.joinToString(
+            separator = ":",
+            prefix = "asqr:appsets_share:"
+        ) { it.ip }
+        pairingQrCode = QrCodeUtil.encodeAsBitmap(pairingContent)
+    }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = stringResource(xcj.app.share.R.string.share_web_qr_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = stringResource(xcj.app.share.R.string.share_web_qr_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            if (webQrCode != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White)
+                        .padding(10.dp)
                 ) {
-                    ShareSettingsSwitchRow(
-                        icon = xcj.app.compose_share.R.drawable.ic_token_24px,
-                        title = stringResource(xcj.app.share.R.string.need_a_pin),
-                        checked = httpShareMethod.isNeedPinState.value,
-                        onCheckedChange = {
-                            httpShareMethod.updateIsNeedPinState(it)
-                        }
-                    )
-                    ShareSettingsSwitchRow(
-                        icon = xcj.app.compose_share.R.drawable.ic_round_check_24,
-                        title = stringResource(xcj.app.share.R.string.auto_accept),
-                        checked = httpShareMethod.isAutoAcceptState.value,
-                        onCheckedChange = {
-                            httpShareMethod.updateIsAutoAcceptState(it)
-                        }
-                    )
-                    ShareSettingsSwitchRow(
-                        icon = xcj.app.compose_share.R.drawable.ic_cloud_24,
-                        title = stringResource(xcj.app.share.R.string.prefer_download_self),
-                        checked = httpShareMethod.isPreferDownloadSelfState.value,
-                        onCheckedChange = {
-                            httpShareMethod.updateIsPreferDownloadSelfState(it)
-                        }
+                    AsyncImage(
+                        model = webQrCode,
+                        modifier = Modifier.size(190.dp),
+                        contentDescription = "Web UI QR code"
                     )
                 }
-
-                ShareSettingsDivider()
-
-                ShareSettingsGroup(
-                    title = stringResource(xcj.app.share.R.string.share_connection_status)
+            } else {
+                Box(
+                    modifier = Modifier.height(190.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    ShareSettingsSwitchRow(
-                        icon = xcj.app.compose_share.R.drawable.ic_language_24,
-                        title = stringResource(xcj.app.share.R.string.server_status),
-                        subtitle = when (serverBootStateInfo) {
-                            is ServerBootStateInfo.NotBooted ->
-                                stringResource(xcj.app.share.R.string.server_is_not_boot)
-
-                            is ServerBootStateInfo.Booted ->
-                                stringResource(xcj.app.share.R.string.server_booted)
-
-                            is ServerBootStateInfo.BootFailed ->
-                                stringResource(
-                                    xcj.app.share.R.string.sever_boot_failed,
-                                    serverBootStateInfo.reason ?: ""
-                                )
-                        },
-                        checked = serverBootStateInfo is ServerBootStateInfo.Booted,
-                        onCheckedChange = {
-                            httpShareMethod.toggleServer()
-                        }
+                    Text(
+                        text = stringResource(xcj.app.share.R.string.getting_in),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    when (serverBootStateInfo) {
-                        is ServerBootStateInfo.Booted -> {
-                            ShareSettingsValueRow(
-                                icon = xcj.app.compose_share.R.drawable.ic_outline_language_24,
-                                title = stringResource(xcj.app.share.R.string.share_server_address),
-                                value = serverBootStateInfo.availableAddressInfo.joinToString(
-                                    "\n"
-                                ) { "${it}:${serverBootStateInfo.port}" }
-                            )
-                        }
-
-                        is ServerBootStateInfo.BootFailed -> {
-                            ShareSettingsTextRow(
-                                text = stringResource(
-                                    xcj.app.share.R.string.sever_boot_failed,
-                                    serverBootStateInfo.reason ?: ""
-                                ),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-
-                        is ServerBootStateInfo.NotBooted -> Unit
-                    }
+                }
+            }
+            Text(
+                text = webUiUrl,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 2.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+            Text(
+                text = stringResource(xcj.app.share.R.string.share_qr_pairing_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+            if (pairingQrCode != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color.White)
+                        .padding(8.dp)
+                ) {
+                    AsyncImage(
+                        model = pairingQrCode,
+                        modifier = Modifier.size(100.dp),
+                        contentDescription = "AppSets device QR code"
+                    )
                 }
             }
         }
@@ -1199,10 +1119,18 @@ private fun ShareSettingsValueRow(
     icon: Int,
     title: String,
     value: String,
+    onClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(onClick = onClick)
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = 24.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)
@@ -1224,6 +1152,16 @@ private fun ShareSettingsValueRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (onClick != null) {
+            Icon(
+                painter = painterResource(
+                    xcj.app.compose_share.R.drawable.ic_round_chevron_right_24
+                ),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
             )
         }
     }
@@ -1275,66 +1213,6 @@ private fun ShareSettingsSwitchRow(
 }
 
 @Composable
-private fun <C> ShareSettingsChoiceRow(
-    icon: Int,
-    title: String,
-    choices: List<Pair<C, String>>,
-    currentChoice: C,
-    onChoiceClick: (C) -> Unit,
-) {
-    Column(
-        modifier = Modifier.padding(horizontal = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Icon(
-                painter = painterResource(id = icon),
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            choices.forEach { choice ->
-                FilterChip(
-                    selected = choice.first == currentChoice,
-                    onClick = { onChoiceClick(choice.first) },
-                    shape = CircleShape,
-                    label = {
-                        Text(
-                            text = choice.second,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    leadingIcon = if (choice.first == currentChoice) {
-                        {
-                            Icon(
-                                painter = painterResource(
-                                    xcj.app.compose_share.R.drawable.ic_round_check_24
-                                ),
-                                contentDescription = null
-                            )
-                        }
-                    } else {
-                        null
-                    }
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun ShareSettingsTextRow(
     text: String,
     color: Color? = null,
@@ -1361,11 +1239,11 @@ fun AppSetsShareActionsSpace(
     val viewModel = viewModel<AppSetsShareViewModel>()
     val pendingSendContentList = viewModel.pendingSendContentList
 
-    var inputContentText by remember {
+    var inputContentText by rememberSaveable {
         mutableStateOf("")
     }
 
-    var isShowInputContentSheet by remember {
+    var isShowInputContentSheet by rememberSaveable {
         mutableStateOf(false)
     }
     Row(
@@ -1956,50 +1834,6 @@ fun ReceivedSpace(
 }
 
 @Composable
-fun getP2pShareDeviceStatus(shareDevice: P2pShareDevice): Pair<String, String> {
-    return when (shareDevice.wifiP2pDevice?.status) {
-        WifiP2pDevice.AVAILABLE -> {
-            Pair(
-                "Available",
-                stringResource(xcj.app.share.R.string.available)
-            )
-        }
-
-        WifiP2pDevice.INVITED -> {
-            Pair(
-                "Invited",
-                stringResource(xcj.app.share.R.string.invited)
-            )
-        }
-
-        WifiP2pDevice.CONNECTED -> {
-            Pair(
-                "Connected",
-                stringResource(xcj.app.share.R.string.connected)
-            )
-        }
-
-        WifiP2pDevice.FAILED -> {
-            Pair(
-                "Failed",
-                stringResource(xcj.app.share.R.string.failed)
-            )
-        }
-
-        WifiP2pDevice.UNAVAILABLE -> {
-            Pair(
-                "Unavailable",
-                stringResource(xcj.app.share.R.string.not_available)
-            )
-        }
-
-        else -> {
-            Pair("", stringResource(xcj.app.share.R.string.unconnected_or_unknown))
-        }
-    }
-}
-
-@Composable
 fun ShareDeviceSmallComponent(modifier: Modifier, shareDevice: ShareDevice) {
     Row(
         modifier = modifier
@@ -2026,18 +1860,7 @@ fun ShareDeviceSmallComponent(modifier: Modifier, shareDevice: ShareDevice) {
                 softWrap = false
             )
         }
-        val rawNameText =
-            when (shareDevice) {
-                is P2pShareDevice -> {
-                    val statusInfo =
-                        getP2pShareDeviceStatus(shareDevice)
-                    "${shareDevice.deviceName.rawName} ${statusInfo.second}"
-                }
-
-                else -> {
-                    shareDevice.deviceName.rawName
-                }
-            }
+        val rawNameText = shareDevice.deviceName.rawName
         Text(
             text = rawNameText,
             fontSize = 10.sp,
@@ -2075,18 +1898,7 @@ fun ShareDeviceMiddleComponent(modifier: Modifier, shareDevice: ShareDevice) {
                 softWrap = false
             )
         }
-        val rawNameText =
-            when (shareDevice) {
-                is P2pShareDevice -> {
-                    val statusInfo =
-                        getP2pShareDeviceStatus(shareDevice)
-                    "${shareDevice.deviceName.rawName} ${statusInfo.second}"
-                }
-
-                else -> {
-                    shareDevice.deviceName.rawName
-                }
-            }
+        val rawNameText = shareDevice.deviceName.rawName
         Text(
             text = rawNameText,
             fontSize = 12.sp,
@@ -2123,18 +1935,7 @@ fun ShareDeviceNormalComponent(modifier: Modifier, shareDevice: ShareDevice) {
                 softWrap = false
             )
         }
-        val rawNameText =
-            when (shareDevice) {
-                is P2pShareDevice -> {
-                    val statusInfo =
-                        getP2pShareDeviceStatus(shareDevice)
-                    "${shareDevice.deviceName.rawName} ${statusInfo.second}"
-                }
-
-                else -> {
-                    shareDevice.deviceName.rawName
-                }
-            }
+        val rawNameText = shareDevice.deviceName.rawName
         Text(
             text = rawNameText,
             fontSize = 8.sp,

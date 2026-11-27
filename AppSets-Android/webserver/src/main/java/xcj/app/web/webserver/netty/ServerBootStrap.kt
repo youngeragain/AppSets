@@ -7,6 +7,7 @@ import androidx.annotation.RequiresApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import xcj.app.starter.android.util.PurpleLogger
+import xcj.app.web.webserver.base.ApiRequestMonitor
 import xcj.app.web.webserver.base.DefaultControllerCollector
 import xcj.app.web.webserver.interfaces.ComponentsProvider
 import xcj.app.web.webserver.interfaces.ListenersProvider
@@ -118,6 +119,13 @@ class ServerBootStrap() {
             return null
         }
         PurpleLogger.current.d(TAG, "buildHandlerMappings, create serverBootstrap pre step 0")
+        handlerMethodList.forEach { handlerMethod ->
+            ApiRequestMonitor.register(
+                path = handlerMethod.uri,
+                methods = handlerMethod.httpMethods.map { it.readableName().uppercase() },
+                controller = handlerMethod.methodContextObject::class.java.simpleName
+            )
+        }
         val fixedUriHandlerMethod = handlerMethodList.filter { it.uriSplitResults == null }
         PurpleLogger.current.d(
             TAG,

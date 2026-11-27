@@ -1,6 +1,5 @@
 //noinspection WrongGradleMethod
 import com.android.build.api.dsl.ApplicationExtension
-import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -15,6 +14,7 @@ plugins {
 configure<ApplicationExtension> {
     namespace = "xcj.app.container"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
     signingConfigs {
 

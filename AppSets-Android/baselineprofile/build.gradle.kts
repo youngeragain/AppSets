@@ -8,6 +8,7 @@ plugins {
 configure<TestExtension> {
     namespace = "xcj.app.baselineprofile"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
     defaultConfig {
         minSdk = 28
         targetSdk = libs.versions.android.targetSdk.get().toInt()

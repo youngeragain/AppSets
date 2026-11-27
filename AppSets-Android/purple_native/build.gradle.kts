@@ -7,6 +7,7 @@ plugins {
 configure<ApplicationExtension> {
     namespace = "xcj.app.starter.purple_native"
     compileSdk = libs.versions.android.compileSdk.get().toInt()
+    compileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
     defaultConfig {
         minSdk = libs.versions.android.minSdk.get().toInt()
